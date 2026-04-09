@@ -6,10 +6,10 @@ import {
     LineChart, Line, PieChart, Pie, Cell, ScatterChart, Scatter
 } from 'recharts';
 import { useAuth } from '../../hooks/useAuth';
-import { connectionApi, type DataSourceRead } from '../../services/connectionApi';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { chatApi, type ChartConfig, type ConversationRead, type ChatMessageRead } from '../../services/chatApi';
 import { dashboardApi } from '../../services/dashboardApi';
-import { Send, Bot, User, Code, Database, Loader2, Info, Plus, MessageSquare, PanelLeft, Copy, Check, LayoutDashboard } from 'lucide-react';
+import { Send, Bot, User, Code, Database, Loader2, Plus, MessageSquare, PanelLeft, Copy, Check, LayoutDashboard, Trash2 } from 'lucide-react';
 import styles from './ChatPage.module.css';
 
 
@@ -40,8 +40,8 @@ const COLORS = ['#7C3AED', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'
 
 export default function ChatPage() {
     const { getValidToken } = useAuth();
-    const [dataSources, setDataSources] = useState<DataSourceRead[]>([]);
-    const [selectedDs, setSelectedDs] = useState<string>('');
+    const { selectedDs: workspaceDs } = useWorkspace();
+    const datasourceId = workspaceDs?.id ?? '';
 
     const [conversations, setConversations] = useState<ConversationRead[]>([]);
     const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -53,6 +53,8 @@ export default function ChatPage() {
     const [streamAnswer, setStreamAnswer] = useState('');
 
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+    const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -71,17 +73,12 @@ export default function ChatPage() {
         return acc;
     }, [] as { id: string, question: string, sql: string }[]);
 
-    // Initial load triggers
+    // Initial load
     useEffect(() => {
         (async () => {
             try {
                 const token = await getValidToken();
-                const [items, convs] = await Promise.all([
-                    connectionApi.listConnections(token),
-                    chatApi.listConversations(token)
-                ]);
-                setDataSources(items);
-                if (items.length > 0) setSelectedDs(items[0].id);
+                const convs = await chatApi.listConversations(token);
                 setConversations(convs);
             } catch (err) {
                 console.error(err);
@@ -100,8 +97,6 @@ export default function ChatPage() {
                 const token = await getValidToken();
                 const detail = await chatApi.getConversation(activeConvId, token);
                 setMessages(detail.messages);
-                // Also auto-select its datasource just in case
-                if (detail.datasource_id) setSelectedDs(detail.datasource_id);
             } catch (err) {
                 console.error(err);
             }
@@ -119,9 +114,34 @@ export default function ChatPage() {
         setInput('');
     };
 
+    const handleDeleteConversation = (e: React.MouseEvent, conv: ConversationRead) => {
+        e.stopPropagation();
+        setDeleteTarget({ id: conv.id, title: conv.title });
+    };
+
+    const confirmDeleteConversation = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        try {
+            const token = await getValidToken();
+            await chatApi.deleteConversation(deleteTarget.id, token);
+            setConversations(prev => prev.filter(c => c.id !== deleteTarget.id));
+            if (activeConvId === deleteTarget.id) {
+                setActiveConvId(null);
+                setMessages([]);
+            }
+            toast.success('Đã xóa cuộc hội thoại');
+        } catch (err: any) {
+            toast.error(err.message || 'Không thể xóa cuộc hội thoại');
+        } finally {
+            setDeleting(false);
+            setDeleteTarget(null);
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!input.trim() || !selectedDs || loading) return;
+        if (!input.trim() || !datasourceId || loading) return;
 
         const userMsg: ChatMessageRead = { 
             id: Date.now().toString(), 
@@ -139,7 +159,7 @@ export default function ChatPage() {
         try {
             const token = await getValidToken();
             const payload = {
-                datasource_id: selectedDs,
+                datasource_id: datasourceId,
                 message: currentInput,
                 ...(activeConvId ? { conversation_id: activeConvId } : {})
             };
@@ -262,6 +282,7 @@ export default function ChatPage() {
     };
 
     return (
+        <>
         <div className={styles.layout}>
             {/* Sidebar */}
             <div className={`${styles.sidebar} ${!isSidebarOpen ? styles.sidebarClosed : ''}`}>
@@ -280,6 +301,13 @@ export default function ChatPage() {
                             >
                                 <MessageSquare size={16} />
                                 <span>{conv.title}</span>
+                                <button
+                                    className={styles.deleteConvBtn}
+                                    onClick={(e) => handleDeleteConversation(e, conv)}
+                                    title="Xóa cuộc hội thoại"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
                             </div>
                             
                             {activeConvId === conv.id && queryHistory.length > 0 && (
@@ -326,12 +354,7 @@ export default function ChatPage() {
                     <div className={styles.headerRight}>
                         <div className={styles.dsSelector}>
                             <Database size={16} className={styles.dsIcon} />
-                            <select value={selectedDs} onChange={e => setSelectedDs(e.target.value)} className={styles.select}>
-                                <option value="">— Chọn Nguồn Dữ liệu —</option>
-                                {dataSources.map(ds => (
-                                    <option key={ds.id} value={ds.id}>{ds.name}</option>
-                                ))}
-                            </select>
+                            <span className={styles.dsName}>{workspaceDs?.name ?? 'Chưa chọn datasource'}</span>
                         </div>
                     </div>
                 </div>
@@ -342,11 +365,6 @@ export default function ChatPage() {
                             <div className={styles.emptyIcon}><Bot size={48} /></div>
                             <h2>Tôi có thể giúp gì cho bạn?</h2>
                             <p>Hãy thử hỏi: "Doanh thu tháng trước là bao nhiêu?" hoặc "Vẽ biểu đồ tròn theo ngành hàng"</p>
-                            {!selectedDs && (
-                                <div className={styles.warningBox}>
-                                    <Info size={16} /> Vui lòng chọn Nguồn dữ liệu ở góc trên để bắt đầu!
-                                </div>
-                            )}
                         </div>
                     ) : (
                         <div className={styles.messagesList}>
@@ -433,15 +451,48 @@ export default function ChatPage() {
                         type="text"
                         value={input}
                         onChange={e => setInput(e.target.value)}
-                        placeholder={selectedDs ? "Nhập câu hỏi của bạn (VD: Top 5 khách hàng doanh thu cao nhất)..." : "Vui lòng chọn nguồn dữ liệu trước..."}
+                        placeholder={datasourceId ? "Nhập câu hỏi của bạn (VD: Top 5 khách hàng doanh thu cao nhất)..." : "Vui lòng chọn nguồn dữ liệu trước..."}
                         className={styles.input}
-                        disabled={!selectedDs || loading}
+                        disabled={!datasourceId || loading}
                     />
-                    <button type="submit" className={styles.sendBtn} disabled={!input.trim() || !selectedDs || loading}>
-                        <Send size={18} className={input.trim() && selectedDs && !loading ? styles.activeIcon : ''} />
-                    </button>
+                    <button type="submit" className={styles.sendBtn} disabled={!input.trim() || !datasourceId || loading}>
+                        <Send size={18} className={input.trim() && datasourceId && !loading ? styles.activeIcon : ''} />
+                        </button>
                 </form>
             </div>
         </div>
+
+        {/* Delete Confirmation Modal */}
+        {deleteTarget && (
+            <div className={styles.modalOverlay} onClick={() => !deleting && setDeleteTarget(null)}>
+                <div className={styles.modalBox} onClick={e => e.stopPropagation()}>
+                    <div className={styles.modalIcon}>
+                        <Trash2 size={28} />
+                    </div>
+                    <h3 className={styles.modalTitle}>Xóa cuộc hội thoại?</h3>
+                    <p className={styles.modalDesc}>
+                        Cuộc hội thoại <strong>&ldquo;{deleteTarget.title}&rdquo;</strong> và toàn bộ tin nhắn sẽ bị xóa vĩnh viễn.
+                    </p>
+                    <div className={styles.modalActions}>
+                        <button
+                            className={styles.modalCancelBtn}
+                            onClick={() => setDeleteTarget(null)}
+                            disabled={deleting}
+                        >
+                            Hủy
+                        </button>
+                        <button
+                            className={styles.modalDeleteBtn}
+                            onClick={confirmDeleteConversation}
+                            disabled={deleting}
+                        >
+                            {deleting ? <Loader2 size={16} className={styles.spin} /> : <Trash2 size={16} />}
+                            {deleting ? 'Đang xóa...' : 'Xóa'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
+        </>
     );
 }

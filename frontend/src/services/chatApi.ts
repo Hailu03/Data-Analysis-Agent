@@ -179,5 +179,19 @@ export const chatApi = {
         });
         if (!response.ok) throw new Error('Failed to fetch conversation details');
         return response.json();
+    },
+
+    async deleteConversation(id: string, token: string): Promise<void> {
+        const response = await fetch(`${BASE_URL}/api/conversations/${id}`, {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({ detail: response.statusText }));
+            throw new Error(error.detail || 'Failed to delete conversation');
+        }
     }
 }

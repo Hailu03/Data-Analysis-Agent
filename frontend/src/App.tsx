@@ -11,6 +11,7 @@ import RegisterPage from './pages/RegisterPage/RegisterPage';
 import SettingsPage from './pages/SettingsPage/SettingsPage';
 import ChartsPage from './pages/ChartsPage/ChartsPage';
 import { SettingsProvider } from './contexts/SettingsContext';
+import { WorkspaceContext } from './contexts/WorkspaceContext';
 import LandingPage from './pages/LandingPage/LandingPage';
 import type { SavedConnection } from './types/datasource';
 
@@ -61,21 +62,23 @@ function MainLayout() {
         selectedDs={selectedDs}
         onExit={handleExit}
       />
-      <div className={styles.body}>
-        <main className={styles.main}>
-          {isGlobalPage 
-            ? (PAGE_MAP[activePage]?.(selectedDs) ?? <ComingSoon name={activePage} />)
-            : selectedDs 
+      <WorkspaceContext.Provider value={{ selectedDs }}>
+        <div className={styles.body}>
+          <main className={styles.main}>
+            {isGlobalPage 
               ? (PAGE_MAP[activePage]?.(selectedDs) ?? <ComingSoon name={activePage} />)
-              : <DataSourcesPage onSelectDs={handleSelectDs} />
-          }
-        </main>
-        <Toaster position="top-right" toastOptions={{
-          style: { fontSize: 15, borderRadius: 8, background: '#1e293b', color: '#fff' },
-          success: { style: { background: '#10B981', color: '#fff' } },
-          error: { style: { background: '#EF4444', color: '#fff' } },
-        }} />
-      </div>
+              : selectedDs 
+                ? (PAGE_MAP[activePage]?.(selectedDs) ?? <ComingSoon name={activePage} />)
+                : <DataSourcesPage onSelectDs={handleSelectDs} />
+            }
+          </main>
+          <Toaster position="top-right" toastOptions={{
+            style: { fontSize: 15, borderRadius: 8, background: '#1e293b', color: '#fff' },
+            success: { style: { background: '#10B981', color: '#fff' } },
+            error: { style: { background: '#EF4444', color: '#fff' } },
+          }} />
+        </div>
+      </WorkspaceContext.Provider>
     </div>
   );
 }

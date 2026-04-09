@@ -36,3 +36,16 @@ async def get_conversation(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn không có quyền xem cuộc hội thoại này")
         
     return conv
+
+@router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_conversation(
+    conversation_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: UserRead = Depends(get_current_user)
+):
+    """Xóa một cuộc hội thoại và toàn bộ messages của nó"""
+    result = await conversation_crud.delete_conversation(db, conversation_id, current_user.id)
+    if result is False:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy cuộc hội thoại")
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn không có quyền xóa cuộc hội thoại này")

@@ -1,9 +1,18 @@
 .page {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   height: 100%;
   overflow: hidden;
   background: var(--bg-base);
+}
+
+/* Cột phải: toolbar + canvas */
+.rightCol {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .main {
@@ -106,6 +115,28 @@
 .btnRefresh:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+
+.dsSelector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+
+.dsIcon {
+    color: #7C3AED;
+    flex-shrink: 0;
+}
+
+.dsName {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
 }
 
 /* ── Canvas ────────────────────────────────────────────────────── */

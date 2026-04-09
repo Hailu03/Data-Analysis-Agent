@@ -22,11 +22,11 @@ import TableNode from '../../components/SemanticLayer/TableNode';
 import RelationshipModal from '../../components/SemanticLayer/RelationshipModal';
 import SemanticSidebar from '../../components/SemanticLayer/SemanticSidebar';
 import type { TableNodeData } from '../../components/SemanticLayer/TableNode';
-import type { DataSourceRead } from '../../services/connectionApi';
-import { connectionApi, semanticApi } from '../../services/connectionApi';
+import { semanticApi } from '../../services/connectionApi';
 import type { SchemaResponse, RelationshipRead } from '../../types/semantic';
 import { useAuth } from '../../hooks/useAuth';
-import { Loader2, RefreshCw, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
+import { Loader2, RefreshCw, PanelLeftClose, PanelLeftOpen, Database } from 'lucide-react';
 
 const NODE_TYPES = { tableNode: TableNode };
 
@@ -66,9 +66,9 @@ function schemaToFlow(schema: SchemaResponse, callbacks: {
 
 function SemanticLayerContent() {
     const { getValidToken } = useAuth();
+    const { selectedDs: workspaceDs } = useWorkspace();
     const { fitView } = useReactFlow();
-    const [dataSources, setDataSources] = useState<DataSourceRead[]>([]);
-    const [selectedId, setSelectedId] = useState<string>('');
+    const selectedId = workspaceDs?.id ?? '';
     const [loading, setLoading] = useState(false);
     const [schema, setSchema] = useState<SchemaResponse | null>(null);
     const [editingRel, setEditingRel] = useState<RelationshipRead | null>(null);
@@ -78,15 +78,7 @@ function SemanticLayerContent() {
     const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
     const dragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Load data sources list
-    useEffect(() => {
-        (async () => {
-            const token = await getValidToken();
-            const items = await connectionApi.listConnections(token);
-            setDataSources(items);
-            if (items.length > 0) setSelectedId(items[0].id);
-        })();
-    }, [getValidToken]);
+    // selectedId lấy từ workspace context, không cần load list
 
     // Callbacks must be stable for React Flow memoisation
     const handleUpdateTableDesc = useCallback(async (tableId: string, description: string) => {
@@ -209,82 +201,78 @@ function SemanticLayerContent() {
 
     return (
         <div className={styles.page}>
-            {/* Toolbar */}
-            <div className={styles.toolbar}>
-                <div>
-                    <h1 className={styles.title}>
-                        <button 
-                            className={styles.btnToggle} 
-                            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                            title={isSidebarOpen ? "Đóng sidebar" : "Mở sidebar"}
-                        >
-                            {isSidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+            <SemanticSidebar 
+                schema={schema} 
+                isOpen={isSidebarOpen} 
+                onLocateTable={handleLocateTable} 
+            />
+
+            <div className={styles.rightCol}>
+                {/* Toolbar */}
+                <div className={styles.toolbar}>
+                    <div>
+                        <h1 className={styles.title}>
+                            <button 
+                                className={styles.btnToggle} 
+                                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                                title={isSidebarOpen ? "Đóng sidebar" : "Mở sidebar"}
+                            >
+                                {isSidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+                            </button>
+                            🧩 Semantic Layer
+                        </h1>
+                        <p className={styles.sub}>Kéo bảng · Click cột để sửa mô tả · Kéo handle để tạo quan hệ</p>
+                    </div>
+                    <div className={styles.toolbarRight}>
+                        <div className={styles.dsSelector}>
+                            <Database size={16} className={styles.dsIcon} />
+                            <span className={styles.dsName}>{workspaceDs?.name ?? 'Chưa chọn'} ({workspaceDs?.engine})</span>
+                        </div>
+                        <button className={styles.btnRefresh} onClick={() => loadSchema(selectedId)} disabled={!selectedId || loading}>
+                            {loading ? <Loader2 size={14} className={styles.spin} /> : <RefreshCw size={14} />}
+                            Làm mới
                         </button>
-                        🧩 Semantic Layer
-                    </h1>
-                    <p className={styles.sub}>Kéo bảng · Click cột để sửa mô tả · Kéo handle để tạo quan hệ</p>
+                    </div>
                 </div>
-                <div className={styles.toolbarRight}>
-                    <select
-                        className={styles.select}
-                        value={selectedId}
-                        onChange={e => setSelectedId(e.target.value)}
-                    >
-                        <option value="">— Chọn datasource —</option>
-                        {dataSources.map(ds => (
-                            <option key={ds.id} value={ds.id}>{ds.name} ({ds.engine})</option>
-                        ))}
-                    </select>
-                    <button className={styles.btnRefresh} onClick={() => loadSchema(selectedId)} disabled={!selectedId || loading}>
-                        {loading ? <Loader2 size={14} className={styles.spin} /> : <RefreshCw size={14} />}
-                        Làm mới
-                    </button>
-                </div>
-            </div>
 
-            <div className={styles.main}>
-                <SemanticSidebar 
-                    schema={schema} 
-                    isOpen={isSidebarOpen} 
-                    onLocateTable={handleLocateTable} 
-                />
-
-                {/* Canvas */}
-                <div className={styles.canvas}>
-                    {loading && (
-                        <div className={styles.loadingOverlay}>
-                            <Loader2 size={28} className={styles.spin} />
-                            <span>Đang tải schema…</span>
-                        </div>
-                    )}
-                    {isEmpty && (
-                        <div className={styles.emptyState}>
-                            <p>Chưa có bảng nào. Hãy vào <strong>Kết nối Dữ liệu</strong> → Sync để introspect schema.</p>
-                        </div>
-                    )}
-                    <ReactFlow
-                        nodes={nodes}
-                        edges={edges}
-                        onNodesChange={onNodesChange}
-                        onEdgesChange={onEdgesChange}
-                        onConnect={onConnect}
-                        onNodeDragStop={onNodeDragStop}
-                        onEdgeClick={onEdgeClick}
-                        nodeTypes={NODE_TYPES}
-                        fitView
-                        minZoom={0.2}
-                        maxZoom={2}
-                        deleteKeyCode="Delete"
-                        proOptions={{ hideAttribution: true }}
-                    >
-                        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1E293B" />
-                        <Controls style={{ background: '#1E293B', border: '1px solid #334155', borderRadius: 8 }} />
-                        <MiniMap
-                            style={{ background: '#0F172A', border: '1px solid #334155' }}
-                            nodeColor="#7C3AED"
-                            maskColor="rgba(0,0,0,0.4)"
-                        />
-                    </ReactFlow>
+                <div className={styles.main}>
+                    {/* Canvas */}
+                    <div className={styles.canvas}>
+                        {loading && (
+                            <div className={styles.loadingOverlay}>
+                                <Loader2 size={28} className={styles.spin} />
+                                <span>Đang tải schema…</span>
+                            </div>
+                        )}
+                        {isEmpty && (
+                            <div className={styles.emptyState}>
+                                <p>Chưa có bảng nào. Hãy vào <strong>Kết nối Dữ liệu</strong> → Sync để introspect schema.</p>
+                            </div>
+                        )}
+                        <ReactFlow
+                            nodes={nodes}
+                            edges={edges}
+                            onNodesChange={onNodesChange}
+                            onEdgesChange={onEdgesChange}
+                            onConnect={onConnect}
+                            onNodeDragStop={onNodeDragStop}
+                            onEdgeClick={onEdgeClick}
+                            nodeTypes={NODE_TYPES}
+                            fitView
+                            minZoom={0.2}
+                            maxZoom={2}
+                            deleteKeyCode="Delete"
+                            proOptions={{ hideAttribution: true }}
+                        >
+                            <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1E293B" />
+                            <Controls style={{ background: '#1E293B', border: '1px solid #334155', borderRadius: 8 }} />
+                            <MiniMap
+                                style={{ background: '#0F172A', border: '1px solid #334155' }}
+                                nodeColor="#7C3AED"
+                                maskColor="rgba(0,0,0,0.4)"
+                            />
+                        </ReactFlow>
+                    </div>
                 </div>
             </div>
 
