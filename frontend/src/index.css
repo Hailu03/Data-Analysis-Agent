@@ -1,0 +1,114 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg-base: #0F172A;
+  --bg-card: #1E293B;
+  --bg-panel: #161E2E;
+  --bg-input: #0F172A;
+  --border: #334155;
+  --purple: #7C3AED;
+  --purple-lt: #A855F7;
+  --green: #10B981;
+  --red: #EF4444;
+  --amber: #F59E0B;
+  --text: #F1F5F9;
+  --text-muted: #94A3B8;
+  --radius: 12px;
+  --transition: 0.2s ease;
+  --bg-navbar: rgba(15, 23, 42, 0.92);
+}
+
+[data-theme="light"] {
+  --bg-base: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-panel: #F1F5F9;
+  --bg-input: #FFFFFF;
+  --bg-navbar: rgba(255, 255, 255, 0.92);
+  --border: #E2E8F0;
+  --text: #0F172A;
+  --text-muted: #64748B;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  font-family: 'Inter', sans-serif;
+  background: var(--bg-base);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Pulse animation */
+@keyframes pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

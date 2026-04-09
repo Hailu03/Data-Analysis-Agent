@@ -1,0 +1,60 @@
+// Semantic Layer TypeScript types
+
+export interface ColumnRead {
+    id: string;
+    name: string;
+    data_type: string;
+    description: string;
+    is_primary_key: boolean;
+    is_nullable: boolean;
+}
+
+export interface RelationshipRead {
+    id: string;
+    from_table_id: string;
+    from_column: string;
+    to_table_id: string;
+    to_column: string;
+    relation_type: string;
+    description: string;
+}
+
+export interface TableRead {
+    id: string;
+    name: string;
+    description: string;
+    pos_x: number;
+    pos_y: number;
+    columns: ColumnRead[];
+}
+
+export interface SchemaResponse {
+    datasource_id: string;
+    tables: TableRead[];
+    relationships: RelationshipRead[];
+}
+
+export interface TableUpdate {
+    description?: string;
+    pos_x?: number;
+    pos_y?: number;
+}
+
+export interface ColumnUpdate {
+    description: string;
+}
+
+export interface RelationshipCreate {
+    datasource_id: string;
+    from_table_id: string;
+    from_column: string;
+    to_table_id: string;
+    to_column: string;
+    relation_type?: string;
+    description?: string;
+}
+
+export interface RelationshipUpdate {
+    relation_type?: string;
+    description?: string;
+}

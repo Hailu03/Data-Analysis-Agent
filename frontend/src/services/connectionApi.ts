@@ -1,0 +1,108 @@
+import type { SchemaResponse, TableUpdate, ColumnUpdate, RelationshipCreate, RelationshipRead, RelationshipUpdate } from '../types/semantic';
+
+const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+    const isFormData = options.body instanceof FormData;
+    const res = await fetch(`${BASE_URL}${path}`, {
+        credentials: 'include',
+        headers: {
+            ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...options.headers,
+        },
+        ...options,
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail ?? 'Request failed');
+    }
+    if (res.status === 204) return undefined as T;
+    return res.json() as Promise<T>;
+}
+
+export interface ConnectionTestRequest {
+    name?: string;
+    engine: string;
+    host: string;
+    port: number;
+    database: string;
+    schema_name?: string;
+    username: string;
+    plain_password: string;
+    ssl: boolean;
+}
+export interface ConnectionTestResult { success: boolean; latency_ms?: number; error?: string; }
+export interface DataSourceRead {
+    id: string; name: string; engine: string; host: string | null; port: number | null;
+    database: string | null; schema_name: string | null; username: string | null; ssl: boolean;
+    status: string; created_at: string;
+}
+
+export const connectionApi = {
+    testConnection(body: ConnectionTestRequest, token: string): Promise<ConnectionTestResult> {
+        return request<ConnectionTestResult>('/api/connections/test', { method: 'POST', body: JSON.stringify(body) }, token);
+    },
+    listConnections(token: string): Promise<DataSourceRead[]> {
+        return request<DataSourceRead[]>('/api/connections', {}, token);
+    },
+    saveConnection(body: ConnectionTestRequest & { name: string }, token: string): Promise<DataSourceRead> {
+        return request<DataSourceRead>('/api/connections', { method: 'POST', body: JSON.stringify(body) }, token);
+    },
+    updateConnection(id: string, body: ConnectionTestRequest & { name: string }, token: string): Promise<DataSourceRead> {
+        return request<DataSourceRead>(`/api/connections/${id}`, { method: 'PUT', body: JSON.stringify(body) }, token);
+    },
+    deleteConnection(id: string, token: string): Promise<void> {
+        return request<void>(`/api/connections/${id}`, { method: 'DELETE' }, token);
+    },
+    introspectSchema(id: string, token: string): Promise<SchemaResponse> {
+        return request<SchemaResponse>(`/api/connections/${id}/introspect`, { method: 'POST' }, token);
+    },
+};
+
+export const semanticApi = {
+    getSchema(datasourceId: string, token: string): Promise<SchemaResponse> {
+        return request<SchemaResponse>(`/api/semantic/${datasourceId}`, {}, token);
+    },
+    updateTable(tableId: string, body: TableUpdate, token: string): Promise<void> {
+        return request<void>(`/api/semantic/tables/${tableId}`, { method: 'PUT', body: JSON.stringify(body) }, token);
+    },
+    updateColumn(columnId: string, description: string, token: string): Promise<void> {
+        return request<void>(`/api/semantic/columns/${columnId}`, { method: 'PUT', body: JSON.stringify({ description } satisfies ColumnUpdate) }, token);
+    },
+    createRelationship(body: RelationshipCreate, token: string): Promise<RelationshipRead> {
+        return request<RelationshipRead>('/api/semantic/relationships', { method: 'POST', body: JSON.stringify(body) }, token);
+    },
+    deleteRelationship(id: string, token: string): Promise<void> {
+        return request<void>(`/api/semantic/relationships/${id}`, { method: 'DELETE' }, token);
+    },
+    updateRelationship(id: string, body: RelationshipUpdate, token: string): Promise<RelationshipRead> {
+        return request<RelationshipRead>(`/api/semantic/relationships/${id}`, { method: 'PUT', body: JSON.stringify(body) }, token);
+    },
+};
+
+export const workspaceApi = {
+    listFiles(dsId: string, token: string): Promise<any[]> {
+        return request<any[]>(`/api/workspace/${dsId}/files`, {}, token);
+    },
+    uploadFile(dsId: string, file: File, token: string): Promise<{ status: string; table_name: string }> {
+        const formData = new FormData();
+        formData.append('file', file);
+        return request<{ status: string; table_name: string }>(`/api/workspace/${dsId}/upload`, { 
+            method: 'POST', 
+            body: formData 
+        }, token);
+    },
+    addGSheet(dsId: string, url: string, name: string, token: string): Promise<{ status: string; table_name: string }> {
+        const formData = new FormData();
+        formData.append('url', url);
+        formData.append('name', name);
+        return request<{ status: string; table_name: string }>(`/api/workspace/${dsId}/gsheet`, { 
+            method: 'POST', 
+            body: formData 
+        }, token);
+    },
+    deleteFile(fileId: string, token: string): Promise<void> {
+        return request<void>(`/api/workspace/files/${fileId}`, { method: 'DELETE' }, token);
+    }
+};

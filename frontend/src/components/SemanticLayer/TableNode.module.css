@@ -1,0 +1,168 @@
+.node {
+    background: var(--bg-card);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    min-width: 280px;
+    max-width: 320px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 12px;
+    color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.node:hover {
+    border-color: #7C3AED;
+    box-shadow: 0 4px 24px rgba(124, 58, 237, 0.25);
+}
+
+/* ── Header ────────────────────────────────────────────────────── */
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 8px;
+    background: linear-gradient(135deg, #2D1B69 0%, #1E1B4B 100%);
+    border-radius: 8px 8px 0 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.tableName {
+    font-weight: 700;
+    font-size: 12.5px;
+    color: #E2D9F3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+}
+
+.colCount {
+    font-size: 10px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.1);
+    padding: 2px 6px;
+    border-radius: 10px;
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+/* ── Table description ─────────────────────────────────────────── */
+.tableDesc {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    min-height: 28px;
+}
+
+/* ── Columns ───────────────────────────────────────────────────── */
+.columns {
+    display: flex;
+    flex-direction: column;
+}
+
+.colRow {
+    display: flex;
+    align-items: center;    
+    gap: 5px;
+    padding: 5px 12px;
+    position: relative;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+}
+
+.colRow:hover {
+    background: rgba(124, 58, 237, 0.06);
+}
+
+.colRow:last-child {
+    border-bottom: none;
+    border-radius: 0 0 8px 8px;
+}
+
+.pkRow {
+    background: rgba(245, 158, 11, 0.06);
+}
+
+.colIcon {
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pkIcon {
+    color: #F59E0B;
+}
+
+.colName {
+    font-weight: 600;
+    color: var(--text);
+    flex: 0 0 auto;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.colType {
+    font-size: 10px;
+    color: #64748B;
+    flex: 0 0 auto;
+    max-width: 70px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── Description (inline edit) ────────────────────────────────── */
+.colDesc,
+.descText {
+    font-size: 11px;
+    color: var(--text-muted);
+    flex: 1;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 1px 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: background 0.1s, color 0.1s;
+}
+
+.colDesc:hover,
+.descText:hover {
+    background: rgba(124, 58, 237, 0.15);
+    color: var(--purple)
+}
+
+.noDesc {
+    font-style: italic;
+    opacity: 0.45;
+}
+
+.descInput {
+    flex: 1;
+    font-size: 11px;
+    background: var(--bg-base);
+    border: 1px solid #7C3AED;
+    color: var(--text);
+    border-radius: 4px;
+    padding: 2px 6px;
+    outline: none;
+    min-width: 0;
+}
+
+/* ── Handles ───────────────────────────────────────────────────── */
+.handle {
+    width: 8px !important;
+    height: 8px !important;
+    background: #7C3AED !important;
+    border: 2px solid #4C1D95 !important;
+    border-radius: 50% !important;
+    opacity: 0;
+    transition: opacity 0.15s !important;
+}
+
+.colRow:hover .handle {
+    opacity: 1;
+}

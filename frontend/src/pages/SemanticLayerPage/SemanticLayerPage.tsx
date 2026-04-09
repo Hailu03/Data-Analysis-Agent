@@ -1,0 +1,311 @@
+import { useState, useCallback, useEffect, useRef } from 'react';
+import {
+    ReactFlow,
+    Background,
+    Controls,
+    MiniMap,
+    addEdge,
+    useNodesState,
+    useEdgesState,
+    BackgroundVariant,
+    ReactFlowProvider,
+    useReactFlow,
+    type Node,
+    type Edge,
+    type Connection,
+    type OnNodeDrag,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+
+import styles from './SemanticLayerPage.module.css';
+import TableNode from '../../components/SemanticLayer/TableNode';
+import RelationshipModal from '../../components/SemanticLayer/RelationshipModal';
+import SemanticSidebar from '../../components/SemanticLayer/SemanticSidebar';
+import type { TableNodeData } from '../../components/SemanticLayer/TableNode';
+import type { DataSourceRead } from '../../services/connectionApi';
+import { connectionApi, semanticApi } from '../../services/connectionApi';
+import type { SchemaResponse, RelationshipRead } from '../../types/semantic';
+import { useAuth } from '../../hooks/useAuth';
+import { Loader2, RefreshCw, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+
+const NODE_TYPES = { tableNode: TableNode };
+
+function schemaToFlow(schema: SchemaResponse, callbacks: {
+    onUpdateDescription: (id: string, desc: string) => void;
+    onUpdateColumnDescription: (id: string, desc: string) => void;
+}): { nodes: Node[]; edges: Edge[] } {
+    const nodes: Node[] = schema.tables.map(t => ({
+        id: t.id,
+        type: 'tableNode',
+        position: { x: t.pos_x, y: t.pos_y },
+        data: {
+            table: t,
+            onUpdateDescription: callbacks.onUpdateDescription,
+            onUpdateColumnDescription: callbacks.onUpdateColumnDescription,
+        } satisfies TableNodeData,
+    }));
+
+    const edges: Edge[] = schema.relationships.map(r => ({
+        id: r.id,
+        source: r.from_table_id,
+        target: r.to_table_id,
+        sourceHandle: `${r.from_table_id}-${r.from_column}-src`,
+        targetHandle: `${r.to_table_id}-${r.to_column}-tgt`,
+        label: `${r.from_column} → ${r.to_column} (${r.relation_type})`,
+        type: 'smoothstep',
+        animated: false,
+        style: { stroke: '#7C3AED', strokeWidth: 2 },
+        labelStyle: { fill: '#F1F5F9', fontSize: 10, fontWeight: 500 },
+        labelBgStyle: { fill: '#7C3AED', fillOpacity: 0.1, stroke: '#7C3AED', strokeWidth: 1 },
+        labelBgPadding: [8, 4],
+        labelBgBorderRadius: 4,
+    }));
+
+    return { nodes, edges };
+}
+
+function SemanticLayerContent() {
+    const { getValidToken } = useAuth();
+    const { fitView } = useReactFlow();
+    const [dataSources, setDataSources] = useState<DataSourceRead[]>([]);
+    const [selectedId, setSelectedId] = useState<string>('');
+    const [loading, setLoading] = useState(false);
+    const [schema, setSchema] = useState<SchemaResponse | null>(null);
+    const [editingRel, setEditingRel] = useState<RelationshipRead | null>(null);
+    const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+    const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+    const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+    const dragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Load data sources list
+    useEffect(() => {
+        (async () => {
+            const token = await getValidToken();
+            const items = await connectionApi.listConnections(token);
+            setDataSources(items);
+            if (items.length > 0) setSelectedId(items[0].id);
+        })();
+    }, [getValidToken]);
+
+    // Callbacks must be stable for React Flow memoisation
+    const handleUpdateTableDesc = useCallback(async (tableId: string, description: string) => {
+        const token = await getValidToken();
+        await semanticApi.updateTable(tableId, { description }, token);
+        setSchema(prev => prev ? {
+            ...prev,
+            tables: prev.tables.map(t => t.id === tableId ? { ...t, description } : t),
+        } : prev);
+    }, [getValidToken]);
+
+    const handleUpdateColumnDesc = useCallback(async (columnId: string, description: string) => {
+        const token = await getValidToken();
+        await semanticApi.updateColumn(columnId, description, token);
+    }, [getValidToken]);
+
+    // Load schema when datasource changes
+    const loadSchema = useCallback(async (dsId: string) => {
+        if (!dsId) return;
+        setLoading(true);
+        try {
+            const token = await getValidToken();
+            const data = await semanticApi.getSchema(dsId, token);
+            setSchema(data);
+            const { nodes: n, edges: e } = schemaToFlow(data, {
+                onUpdateDescription: handleUpdateTableDesc,
+                onUpdateColumnDescription: handleUpdateColumnDesc,
+            });
+            setNodes(n);
+            setEdges(e);
+        } catch (err) {
+            console.error('Failed to load schema', err);
+        } finally {
+            setLoading(false);
+        }
+    }, [getValidToken, handleUpdateTableDesc, handleUpdateColumnDesc, setNodes, setEdges]);
+
+    useEffect(() => { if (selectedId) loadSchema(selectedId); }, [selectedId, loadSchema]);
+
+    // Save node position after drag ends (debounced)
+    const onNodeDragStop: OnNodeDrag = useCallback(async (_event, node) => {
+        if (dragTimer.current) clearTimeout(dragTimer.current);
+        dragTimer.current = setTimeout(async () => {
+            try {
+                const token = await getValidToken();
+                await semanticApi.updateTable(node.id, { pos_x: node.position.x, pos_y: node.position.y }, token);
+            } catch (e) { console.error('Failed to save position', e); }
+        }, 500);
+    }, [getValidToken]);
+
+    const onEdgeClick = useCallback((_event: React.MouseEvent, edge: Edge) => {
+        const rel = schema?.relationships.find(r => r.id === edge.id);
+        if (rel) setEditingRel(rel);
+    }, [schema]);
+
+    const handleSaveRelationship = async (id: string, updates: { relation_type: string; description: string }) => {
+        const token = await getValidToken();
+        const updated = await semanticApi.updateRelationship(id, updates, token);
+        setSchema(prev => prev ? {
+            ...prev,
+            relationships: prev.relationships.map(r => r.id === id ? updated : r)
+        } : prev);
+        setEdges(eds => eds.map(e => e.id === id ? { 
+            ...e, 
+            label: `${updated.from_column} → ${updated.to_column} (${updated.relation_type})` 
+        } : e));
+    };
+
+    const handleDeleteRelationship = async (id: string) => {
+        const token = await getValidToken();
+        await semanticApi.deleteRelationship(id, token);
+        setSchema(prev => prev ? {
+            ...prev,
+            relationships: prev.relationships.filter(r => r.id !== id)
+        } : prev);
+        setEdges(eds => eds.filter(e => e.id !== id));
+    };
+
+    // Create relationship when user connects two handles
+    const onConnect = useCallback(async (connection: Connection) => {
+        if (!connection.source || !connection.target || !schema) return;
+
+        // Parse column names from handle IDs: "{tableId}-{colName}-src"
+        const fromCol = connection.sourceHandle?.replace(`${connection.source}-`, '').replace('-src', '') ?? '';
+        const toCol = connection.targetHandle?.replace(`${connection.target}-`, '').replace('-tgt', '') ?? '';
+
+        try {
+            const token = await getValidToken();
+            const rel = await semanticApi.createRelationship({
+                datasource_id: schema.datasource_id,
+                from_table_id: connection.source,
+                from_column: fromCol,
+                to_table_id: connection.target,
+                to_column: toCol,
+            }, token);
+            const newEdge: Edge = {
+                id: rel.id,
+                source: connection.source,
+                target: connection.target,
+                sourceHandle: connection.sourceHandle ?? undefined,
+                targetHandle: connection.targetHandle ?? undefined,
+                label: `${fromCol} → ${toCol} (${rel.relation_type})`,
+                type: 'smoothstep',
+                style: { stroke: '#7C3AED', strokeWidth: 2 },
+                labelStyle: { fill: '#F1F5F9', fontSize: 10, fontWeight: 500 },
+                labelBgStyle: { fill: '#7C3AED', fillOpacity: 0.1, stroke: '#7C3AED', strokeWidth: 1 },
+                labelBgPadding: [8, 4],
+                labelBgBorderRadius: 4,
+            };
+            setEdges(eds => addEdge(newEdge, eds));
+            setSchema(prev => prev ? { ...prev, relationships: [...prev.relationships, rel] } : prev);
+        } catch (e) { console.error('Failed to create relationship', e); }
+    }, [schema, getValidToken, setEdges]);
+
+    const handleLocateTable = useCallback((tableId: string) => {
+        fitView({ nodes: [{ id: tableId }], duration: 800, padding: 0.5 });
+    }, [fitView]);
+
+    const isEmpty = !loading && schema && schema.tables.length === 0;
+
+    return (
+        <div className={styles.page}>
+            {/* Toolbar */}
+            <div className={styles.toolbar}>
+                <div>
+                    <h1 className={styles.title}>
+                        <button 
+                            className={styles.btnToggle} 
+                            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                            title={isSidebarOpen ? "Đóng sidebar" : "Mở sidebar"}
+                        >
+                            {isSidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+                        </button>
+                        🧩 Semantic Layer
+                    </h1>
+                    <p className={styles.sub}>Kéo bảng · Click cột để sửa mô tả · Kéo handle để tạo quan hệ</p>
+                </div>
+                <div className={styles.toolbarRight}>
+                    <select
+                        className={styles.select}
+                        value={selectedId}
+                        onChange={e => setSelectedId(e.target.value)}
+                    >
+                        <option value="">— Chọn datasource —</option>
+                        {dataSources.map(ds => (
+                            <option key={ds.id} value={ds.id}>{ds.name} ({ds.engine})</option>
+                        ))}
+                    </select>
+                    <button className={styles.btnRefresh} onClick={() => loadSchema(selectedId)} disabled={!selectedId || loading}>
+                        {loading ? <Loader2 size={14} className={styles.spin} /> : <RefreshCw size={14} />}
+                        Làm mới
+                    </button>
+                </div>
+            </div>
+
+            <div className={styles.main}>
+                <SemanticSidebar 
+                    schema={schema} 
+                    isOpen={isSidebarOpen} 
+                    onLocateTable={handleLocateTable} 
+                />
+
+                {/* Canvas */}
+                <div className={styles.canvas}>
+                    {loading && (
+                        <div className={styles.loadingOverlay}>
+                            <Loader2 size={28} className={styles.spin} />
+                            <span>Đang tải schema…</span>
+                        </div>
+                    )}
+                    {isEmpty && (
+                        <div className={styles.emptyState}>
+                            <p>Chưa có bảng nào. Hãy vào <strong>Kết nối Dữ liệu</strong> → Sync để introspect schema.</p>
+                        </div>
+                    )}
+                    <ReactFlow
+                        nodes={nodes}
+                        edges={edges}
+                        onNodesChange={onNodesChange}
+                        onEdgesChange={onEdgesChange}
+                        onConnect={onConnect}
+                        onNodeDragStop={onNodeDragStop}
+                        onEdgeClick={onEdgeClick}
+                        nodeTypes={NODE_TYPES}
+                        fitView
+                        minZoom={0.2}
+                        maxZoom={2}
+                        deleteKeyCode="Delete"
+                        proOptions={{ hideAttribution: true }}
+                    >
+                        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1E293B" />
+                        <Controls style={{ background: '#1E293B', border: '1px solid #334155', borderRadius: 8 }} />
+                        <MiniMap
+                            style={{ background: '#0F172A', border: '1px solid #334155' }}
+                            nodeColor="#7C3AED"
+                            maskColor="rgba(0,0,0,0.4)"
+                        />
+                    </ReactFlow>
+                </div>
+            </div>
+
+            {editingRel && schema && (
+                <RelationshipModal
+                    relationship={editingRel}
+                    fromTableName={schema.tables.find(t => t.id === editingRel.from_table_id)?.name ?? ''}
+                    toTableName={schema.tables.find(t => t.id === editingRel.to_table_id)?.name ?? ''}
+                    onClose={() => setEditingRel(null)}
+                    onSave={handleSaveRelationship}
+                    onDelete={handleDeleteRelationship}
+                />
+            )}
+        </div>
+    );
+}
+
+export default function SemanticLayerPage() {
+    return (
+        <ReactFlowProvider>
+            <SemanticLayerContent />
+        </ReactFlowProvider>
+    );
+}

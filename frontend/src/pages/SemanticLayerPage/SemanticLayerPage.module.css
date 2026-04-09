@@ -1,0 +1,184 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-base);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Toolbar ───────────────────────────────────────────────────── */
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-card);
+    flex-shrink: 0;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btnToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-base);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btnToggle:hover {
+  border-color: var(--purple);
+  color: var(--purple);
+  background: rgba(124, 58, 237, 0.05);
+}
+
+.sub {
+    font-size: 11.5px;
+    color: #64748B;
+    margin: 2px 0 0;
+}
+
+.toolbarRight {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.select {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+    min-width: 220px;
+}
+
+.select:focus {
+    border-color: #7C3AED;
+}
+
+.btnRefresh {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+}
+
+.btnRefresh:hover:not(:disabled) {
+    border-color: #7C3AED;
+    color: #A78BFA;
+}
+
+.btnRefresh:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ── Canvas ────────────────────────────────────────────────────── */
+.canvas {
+    flex: 1;
+    position: relative;
+    background: var(--bg-base);
+    overflow: hidden;
+}
+
+/* React Flow override — dark */
+.canvas :global(.react-flow__renderer) {
+    background: var(--bg-base);
+}
+
+.canvas :global(.react-flow__controls-button) {
+    background: var(--bg-card);
+    border-color: var(--border);
+    color: var(--text-muted);
+    fill: var(--text-muted);
+}
+
+.canvas :global(.react-flow__controls-button:hover) {
+    background: var(--border);
+}
+
+.canvas :global(.react-flow__edge-path) {
+    stroke-width: 2;
+}
+
+.canvas :global(.react-flow__minimap) {
+    background-color: var(--bg-card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px;
+}
+
+.canvas :global(.react-flow__minimap-node) {
+    fill: var(--purple) !important;
+    opacity: 0.8;
+}
+
+.canvas :global(.react-flow__minimap-mask) {
+    fill: var(--bg-base) !important;
+    opacity: 0.6;
+}
+
+/* ── Overlays ──────────────────────────────────────────────────── */
+.loadingOverlay,
+.emptyState {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    z-index: 10;
+    background: var(--bg-base);
+    color: var(--text-muted);
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.spin {
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}

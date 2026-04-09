@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DataAgent AI – Kết nối Nguồn Dữ liệu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-base:    #0F172A;
+      --bg-card:    #1E293B;
+      --bg-input:   #0F172A;
+      --border:     #334155;
+      --purple:     #7C3AED;
+      --purple-lt:  #A855F7;
+      --green:      #10B981;
+      --red:        #EF4444;
+      --text:       #F1F5F9;
+      --text-muted: #94A3B8;
+      --radius:     12px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-base);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── NAVBAR ── */
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+      height: 60px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15,23,42,0.9);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .nav-logo .logo-icon {
+      width: 30px;
+      height: 30px;
+      background: linear-gradient(135deg, var(--purple), var(--purple-lt));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+    .nav-links {
+      display: flex;
+      gap: 6px;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      padding: 6px 14px;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+    .nav-links a:hover, .nav-links a.active {
+      background: rgba(124,58,237,0.15);
+      color: var(--purple-lt);
+    }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--purple), #EC4899);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .notification-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s;
+      color: var(--text-muted);
+      font-size: 15px;
+    }
+    .notification-btn:hover { background: var(--border); }
+
+    /* ── LAYOUT ── */
+    .main-wrap {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── SIDEBAR NAV ── */
+    .sidebar {
+      width: 220px;
+      min-width: 220px;
+      border-right: 1px solid var(--border);
+      padding: 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sidebar-section-label {
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      padding: 10px 12px 4px;
+    }
+    .sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .sidebar-item:hover { background: var(--bg-card); color: var(--text); }
+    .sidebar-item.active {
+      background: rgba(124,58,237,0.15);
+      color: var(--purple-lt);
+      font-weight: 500;
+    }
+    .sidebar-item .icon { font-size: 16px; }
+
+    /* ── CONTENT ── */
+    .content {
+      flex: 1;
+      padding: 28px 32px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* Page header */
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+    .page-title h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .page-title p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      background: linear-gradient(135deg, var(--purple), var(--purple-lt));
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    /* ── CONNECTED SOURCES ── */
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+    .connected-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .connected-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      transition: border-color 0.2s;
+    }
+    .connected-item:hover { border-color: var(--purple); }
+    .connected-item .left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .db-icon-sm {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    .connected-item .info h3 { font-size: 0.9rem; font-weight: 600; }
+    .connected-item .info p  { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.5; }
+    }
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--green);
+    }
+    .connected-item .actions {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+    .btn-icon:hover { background: var(--border); color: var(--text); }
+    .btn-icon.danger:hover { background: rgba(239,68,68,0.15); border-color: var(--red); color: var(--red); }
+
+    /* ── DB TYPE GRID ── */
+    .db-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 14px;
+    }
+    .db-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 16px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+    .db-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .db-card:hover {
+      border-color: var(--purple);
+      transform: translateY(-3px);
+      box-shadow: 0 8px 32px rgba(124,58,237,0.2);
+    }
+    .db-card.selected {
+      border-color: var(--purple-lt);
+      background: rgba(124,58,237,0.1);
+      box-shadow: 0 0 0 3px rgba(124,58,237,0.25);
+    }
+    .db-card .db-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+    }
+    .db-card .db-name {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      text-align: center;
+    }
+    .db-card .db-tag {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    /* ── CONFIG PANEL ── */
+    .panel-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .panel-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .config-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100%;
+      width: 420px;
+      background: #161E2E;
+      border-left: 1px solid var(--border);
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+      overflow-y: auto;
+    }
+    .config-panel.open { transform: translateX(0); }
+
+    .panel-header {
+      padding: 22px 24px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-header h2 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .panel-db-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      transition: all 0.2s;
+    }
+    .close-btn:hover { background: var(--border); color: var(--text); }
+
+    .panel-body {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+    .form-row { display: flex; gap: 12px; }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .form-group label {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .form-group label span { color: #EF4444; }
+    .form-group input {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.85rem;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+    .form-group input:focus {
+      border-color: var(--purple);
+      box-shadow: 0 0 0 3px rgba(124,58,237,0.15);
+    }
+    .form-group input::placeholder { color: #475569; }
+
+    .ssl-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+    .ssl-toggle span { font-size: 0.82rem; }
+    .toggle-switch {
+      width: 36px;
+      height: 20px;
+      background: var(--border);
+      border-radius: 10px;
+      position: relative;
+      transition: background 0.2s;
+      cursor: pointer;
+    }
+    .toggle-switch.on { background: var(--purple); }
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+    .toggle-switch.on::after { transform: translateX(16px); }
+
+    /* Test result */
+    .test-result {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      display: none;
+    }
+    .test-result.success {
+      background: rgba(16,185,129,0.1);
+      border: 1px solid rgba(16,185,129,0.3);
+      color: var(--green);
+      display: flex;
+    }
+    .test-result.error {
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      color: var(--red);
+      display: flex;
+    }
+
+    .panel-footer {
+      padding: 18px 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .btn-test {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px;
+      background: transparent;
+      color: var(--green);
+      border: 1px solid rgba(16,185,129,0.4);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-test:hover { background: rgba(16,185,129,0.1); }
+    .btn-test.loading { opacity: 0.7; cursor: not-allowed; }
+    .btn-save {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px;
+      background: linear-gradient(135deg, var(--purple), var(--purple-lt));
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-save:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-save:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* Spinner */
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(16,185,129,0.3);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav>
+  <div class="nav-logo">
+    <div class="logo-icon">⚡</div>
+    DataAgent <span style="color: var(--purple-lt); margin-left:2px;">AI</span>
+  </div>
+  <div class="nav-links">
+    <a href="#">Chat</a>
+    <a href="#" class="active">Data Sources</a>
+    <a href="#">Semantic Layer</a>
+    <a href="#">Lịch sử</a>
+    <a href="#">Cài đặt</a>
+  </div>
+  <div class="nav-right">
+    <div class="notification-btn">🔔</div>
+    <div class="avatar">HB</div>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main-wrap">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section-label">Menu</div>
+    <div class="sidebar-item"><span class="icon">💬</span>Chat với AI</div>
+    <div class="sidebar-item active"><span class="icon">🔌</span>Nguồn Dữ liệu</div>
+    <div class="sidebar-item"><span class="icon">🧩</span>Semantic Layer</div>
+    <div class="sidebar-item"><span class="icon">📊</span>Biểu đồ</div>
+    <div class="sidebar-item"><span class="icon">🕓</span>Lịch sử truy vấn</div>
+    <div style="flex:1"></div>
+    <div class="sidebar-section-label">Hệ thống</div>
+    <div class="sidebar-item"><span class="icon">👤</span>Tài khoản</div>
+    <div class="sidebar-item"><span class="icon">⚙️</span>Cài đặt</div>
+  </aside>
+
+  <!-- CONTENT -->
+  <main class="content">
+    <!-- Page header -->
+    <div class="page-header">
+      <div class="page-title">
+        <h1>🔌 Kết nối Nguồn Dữ liệu</h1>
+        <p>Quản lý và cấu hình kết nối tới các cơ sở dữ liệu của bạn</p>
+      </div>
+      <button class="btn-primary" id="btn-add-new">
+        ＋ Thêm kết nối mới
+      </button>
+    </div>
+
+    <!-- Connected sources -->
+    <div>
+      <div class="section-label">Kết nối đang hoạt động (2)</div>
+      <div class="connected-list">
+
+        <div class="connected-item">
+          <div class="left">
+            <div class="db-icon-sm" style="background:rgba(51,124,193,0.15);">🐘</div>
+            <div class="info">
+              <h3>DW_Financial_Production</h3>
+              <p>PostgreSQL · prod-db.internal:5432 · db_financial</p>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:20px;">
+            <div class="status-badge"><div class="status-dot"></div>Đang kết nối</div>
+            <div class="actions">
+              <button class="btn-icon" title="Chỉnh sửa">✏️</button>
+              <button class="btn-icon" title="Sync schema">🔄</button>
+              <button class="btn-icon danger" title="Xóa">🗑️</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="connected-item">
+          <div class="left">
+            <div class="db-icon-sm" style="background:rgba(251,188,5,0.15);">☁️</div>
+            <div class="info">
+              <h3>BQ_Telecom_Analytics</h3>
+              <p>BigQuery · company-gcp-project · dataset_telecom</p>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:20px;">
+            <div class="status-badge"><div class="status-dot"></div>Đang kết nối</div>
+            <div class="actions">
+              <button class="btn-icon" title="Chỉnh sửa">✏️</button>
+              <button class="btn-icon" title="Sync schema">🔄</button>
+              <button class="btn-icon danger" title="Xóa">🗑️</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- DB type picker -->
+    <div>
+      <div class="section-label">Chọn loại database để thêm mới</div>
+      <div class="db-grid" id="db-grid">
+        <!-- Cards generated by JS -->
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- OVERLAY -->
+<div class="panel-overlay" id="overlay"></div>
+
+<!-- CONFIG PANEL -->
+<div class="config-panel" id="config-panel">
+  <div class="panel-header">
+    <div>
+      <h2>Cấu hình kết nối</h2>
+      <div class="panel-db-badge" id="panel-db-badge">—</div>
+    </div>
+    <button class="close-btn" id="close-panel">✕</button>
+  </div>
+
+  <div class="panel-body">
+    <div class="form-group">
+      <label>Tên kết nối <span>*</span></label>
+      <input type="text" id="conn-name" placeholder="Ví dụ: DW_Financial_Production"/>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group" style="flex:2">
+        <label>Host / IP <span>*</span></label>
+        <input type="text" id="conn-host" placeholder="localhost hoặc 192.168.1.10"/>
+      </div>
+      <div class="form-group" style="flex:1">
+        <label>Port <span>*</span></label>
+        <input type="number" id="conn-port" placeholder="5432"/>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Tên database <span>*</span></label>
+      <input type="text" id="conn-db" placeholder="Ví dụ: db_financial"/>
+    </div>
+
+    <div class="form-group">
+      <label>Schema (tuỳ chọn)</label>
+      <input type="text" id="conn-schema" placeholder="public"/>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Username <span>*</span></label>
+        <input type="text" id="conn-user" placeholder="dataagent_readonly"/>
+      </div>
+      <div class="form-group">
+        <label>Password <span>*</span></label>
+        <input type="password" id="conn-pass" placeholder="••••••••"/>
+      </div>
+    </div>
+
+    <div class="ssl-toggle" id="ssl-toggle">
+      <span>🔒 Kết nối SSL/TLS</span>
+      <div class="toggle-switch" id="toggle-ssl"></div>
+    </div>
+
+    <!-- Test result -->
+    <div class="test-result" id="test-result"></div>
+  </div>
+
+  <div class="panel-footer">
+    <button class="btn-test" id="btn-test">
+      <span id="test-icon">⚡</span>
+      <span id="test-label">Test Connection</span>
+    </button>
+    <button class="btn-save" id="btn-save" disabled>
+      💾 Lưu kết nối
+    </button>
+  </div>
+</div>
+
+<script>
+  /* ── Data ── */
+  const DB_TYPES = [
+    { id:'postgres',   emoji:'🐘', name:'PostgreSQL',  tag:'Phổ biến',   port:5432,  color:'rgba(51,124,193,0.15)' },
+    { id:'mysql',      emoji:'🐬', name:'MySQL',       tag:'Phổ biến',   port:3306,  color:'rgba(255,128,0,0.15)' },
+    { id:'bigquery',   emoji:'☁️', name:'BigQuery',    tag:'Google',     port:443,   color:'rgba(251,188,5,0.15)' },
+    { id:'sqlserver',  emoji:'🪟', name:'SQL Server',  tag:'Microsoft',  port:1433,  color:'rgba(0,122,204,0.15)' },
+    { id:'snowflake',  emoji:'❄️', name:'Snowflake',   tag:'Cloud DW',   port:443,   color:'rgba(41,197,254,0.15)' },
+    { id:'clickhouse', emoji:'⚡', name:'ClickHouse',  tag:'Analytics',  port:8123,  color:'rgba(255,205,51,0.15)' },
+  ];
+
+  let selectedDB = null;
+  let sslOn = false;
+  let testPassed = false;
+
+  /* ── Render DB cards ── */
+  const grid = document.getElementById('db-grid');
+  DB_TYPES.forEach(db => {
+    const card = document.createElement('div');
+    card.className = 'db-card';
+    card.dataset.id = db.id;
+    card.innerHTML = `
+      <div class="db-logo" style="background:${db.color}">${db.emoji}</div>
+      <div class="db-name">${db.name}</div>
+      <div class="db-tag">${db.tag}</div>
+    `;
+    card.addEventListener('click', () => selectDB(db, card));
+    grid.appendChild(card);
+  });
+
+  /* ── Select DB ── */
+  function selectDB(db, card) {
+    document.querySelectorAll('.db-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedDB = db;
+    document.getElementById('conn-port').value = db.port;
+    document.getElementById('panel-db-badge').innerHTML =
+      `<span>${db.emoji}</span> ${db.name}`;
+    openPanel();
+  }
+
+  /* ── Panel ── */
+  const panel   = document.getElementById('config-panel');
+  const overlay = document.getElementById('overlay');
+
+  function openPanel() {
+    panel.classList.add('open');
+    overlay.classList.add('open');
+    resetTest();
+  }
+  function closePanel() {
+    panel.classList.remove('open');
+    overlay.classList.remove('open');
+  }
+
+  document.getElementById('close-panel').addEventListener('click', closePanel);
+  overlay.addEventListener('click', closePanel);
+  document.getElementById('btn-add-new').addEventListener('click', () => {
+    selectedDB = null;
+    document.getElementById('panel-db-badge').textContent = 'Chọn loại database phía dưới';
+    openPanel();
+  });
+
+  /* ── SSL Toggle ── */
+  const toggleSSL = document.getElementById('toggle-ssl');
+  document.getElementById('ssl-toggle').addEventListener('click', () => {
+    sslOn = !sslOn;
+    toggleSSL.classList.toggle('on', sslOn);
+  });
+
+  /* ── Test Connection ── */
+  const btnTest   = document.getElementById('btn-test');
+  const testRes   = document.getElementById('test-result');
+  const testIcon  = document.getElementById('test-icon');
+  const testLabel = document.getElementById('test-label');
+  const btnSave   = document.getElementById('btn-save');
+
+  function resetTest() {
+    testPassed = false;
+    btnSave.disabled = true;
+    testRes.className = 'test-result';
+    testRes.textContent = '';
+    testIcon.textContent = '⚡';
+    testLabel.textContent = 'Test Connection';
+  }
+
+  btnTest.addEventListener('click', async () => {
+    const host = document.getElementById('conn-host').value.trim();
+    const db   = document.getElementById('conn-db').value.trim();
+    const user = document.getElementById('conn-user').value.trim();
+    const pass = document.getElementById('conn-pass').value.trim();
+
+    if (!host || !db || !user || !pass) {
+      showTest('error', '⚠️ Vui lòng điền đầy đủ Host, Database, Username, Password.');
+      return;
+    }
+
+    // Loading state
+    btnTest.classList.add('loading');
+    btnTest.disabled = true;
+    testIcon.innerHTML = '<div class="spinner"></div>';
+    testLabel.textContent = 'Đang kiểm tra…';
+    testRes.className = 'test-result';
+    testRes.textContent = '';
+
+    // Simulate API call (replace with real fetch to backend)
+    await new Promise(r => setTimeout(r, 1800));
+
+    // Demo: succeed if host contains "localhost" or ".internal"
+    const success = host.includes('localhost') || host.includes('.internal') || host.includes('192.168');
+    btnTest.classList.remove('loading');
+    btnTest.disabled = false;
+    testIcon.textContent = '⚡';
+    testLabel.textContent = 'Test Connection';
+
+    if (success) {
+      showTest('success', '✅ Kết nối thành công! Latency: 42ms • Read-Only mode');
+      testPassed = true;
+      btnSave.disabled = false;
+    } else {
+      showTest('error', '❌ Không thể kết nối. Kiểm tra lại Host/Port hoặc tường lửa.');
+      testPassed = false;
+      btnSave.disabled = true;
+    }
+  });
+
+  function showTest(type, msg) {
+    testRes.className = `test-result ${type}`;
+    testRes.textContent = msg;
+  }
+
+  /* ── Save ── */
+  btnSave.addEventListener('click', () => {
+    const name = document.getElementById('conn-name').value.trim() || 'Kết nối mới';
+    alert(`✅ Đã lưu kết nối "${name}" thành công!\n\nCredentials được mã hóa và lưu an toàn vào database.`);
+    closePanel();
+    resetTest();
+  });
+
+  /* Input changes reset test */
+  ['conn-host','conn-port','conn-db','conn-schema','conn-user','conn-pass'].forEach(id => {
+    document.getElementById(id).addEventListener('input', resetTest);
+  });
+</script>
+</body>
+</html>

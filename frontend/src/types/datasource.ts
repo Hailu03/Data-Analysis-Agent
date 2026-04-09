@@ -1,0 +1,49 @@
+export type DbEngine =
+    | 'postgres'
+    | 'mysql'
+    | 'bigquery'
+    | 'sqlserver'
+    | 'snowflake'
+    | 'clickhouse'
+    | 'duckdb';
+
+export interface DbEngineInfo {
+    id: DbEngine;
+    name: string;
+    emoji: string;
+    tag: string;
+    defaultPort: number;
+    color: string;
+}
+
+export interface ConnectionConfig {
+    name: string;
+    engine: DbEngine;
+    host: string;
+    port: number;
+    database: string;
+    schema: string;
+    username: string;
+    password: string;
+    ssl: boolean;
+}
+
+export type ConnectionStatus = 'connected' | 'disconnected' | 'error';
+
+export interface SavedConnection {
+    id: string;
+    name: string;
+    engine: DbEngine;
+    host: string | null;
+    port: number | null;
+    database: string | null;
+    schema: string | null;
+    username: string | null;
+    status: ConnectionStatus;
+    createdAt: string;
+}
+
+export type TestConnectionResult =
+    | { success: true; latency_ms?: number }
+    | { success: false; error?: string };
+

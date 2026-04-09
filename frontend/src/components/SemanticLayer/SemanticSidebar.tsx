@@ -1,0 +1,178 @@
+import React, { useState, useMemo } from 'react';
+import { 
+    Search, 
+    Table, 
+    Database, 
+    ChevronRight, 
+    Type, 
+    Hash, 
+    Clock, 
+    Link as LinkIcon, 
+    ArrowRight,
+    Target
+} from 'lucide-react';
+import styles from './SemanticSidebar.module.css';
+import type { SchemaResponse } from '../../types/semantic';
+
+interface SemanticSidebarProps {
+    schema: SchemaResponse | null;
+    onLocateTable: (tableId: string) => void;
+    isOpen: boolean;
+}
+
+const ColumnIcon = ({ type }: { type: string }) => {
+    const t = type.toLowerCase();
+    if (t.includes('int') || t.includes('decimal') || t.includes('float') || t.includes('double') || t.includes('numeric')) {
+        return <Hash size={12} className={styles.colTypeIcon} />;
+    }
+    if (t.includes('date') || t.includes('time') || t.includes('timestamp')) {
+        return <Clock size={12} className={styles.colTypeIcon} />;
+    }
+    return <Type size={12} className={styles.colTypeIcon} />;
+};
+
+export default function SemanticSidebar({ schema, onLocateTable, isOpen }: SemanticSidebarProps) {
+    const [search, setSearch] = useState('');
+    const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
+
+    const toggleTable = (id: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        const newSet = new Set(expandedTables);
+        if (newSet.has(id)) newSet.delete(id);
+        else newSet.add(id);
+        setExpandedTables(newSet);
+    };
+
+    const filteredTables = useMemo(() => {
+        if (!schema) return [];
+        if (!search) return schema.tables;
+        const s = search.toLowerCase();
+        return schema.tables.filter(t => 
+            t.name.toLowerCase().includes(s) || 
+            t.columns.some(c => c.name.toLowerCase().includes(s))
+        );
+    }, [schema, search]);
+
+    if (!isOpen) return <div className={`${styles.sidebar} ${styles.sidebarClosed}`} />;
+
+    return (
+        <div className={styles.sidebar}>
+            <div className={styles.header}>
+                <div className={styles.headerTop}>
+                    <h3 className={styles.headerTitle}>
+                        <Database size={16} />
+                        Metadata Explorer
+                    </h3>
+                </div>
+                <div className={styles.searchWrapper}>
+                    <Search size={14} className={styles.searchIcon} />
+                    <input 
+                        className={styles.searchInput}
+                        placeholder="Search tables or columns..."
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                    />
+                </div>
+            </div>
+
+            <div className={styles.content}>
+                {/* Models Section */}
+                <div className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Models</span>
+                        <span className={styles.count}>{filteredTables.length}</span>
+                    </div>
+
+                    {filteredTables.length === 0 && (
+                        <div className={styles.noResults}>No tables found</div>
+                    )}
+
+                    {filteredTables.map(table => {
+                        const isExpanded = expandedTables.has(table.id);
+                        const tableRels = schema?.relationships.filter(
+                            r => r.from_table_id === table.id || r.to_table_id === table.id
+                        ) || [];
+
+                        return (
+                            <div key={table.id} className={styles.tableItem}>
+                                <div 
+                                    className={`${styles.tableHeader} ${isExpanded ? styles.tableHeaderActive : ''}`}
+                                    onClick={() => onLocateTable(table.id)}
+                                >
+                                    <ChevronRight 
+                                        size={14} 
+                                        className={`${styles.chevron} ${isExpanded ? styles.chevronOpen : ''}`}
+                                        onClick={(e) => toggleTable(table.id, e)}
+                                    />
+                                    <Table size={14} className={styles.tableIcon} />
+                                    <span className={styles.tableName}>{table.name}</span>
+                                    <button 
+                                        className={styles.locateBtn}
+                                        title="Locate on canvas"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onLocateTable(table.id);
+                                        }}
+                                    >
+                                        <Target size={12} />
+                                    </button>
+                                </div>
+
+                                {isExpanded && (
+                                    <div className={styles.tableDetails}>
+                                        {/* Columns */}
+                                        <div className={styles.detailGroup}>
+                                            <span className={styles.groupLabel}>COLUMNS</span>
+                                            {table.columns.map(col => (
+                                                <div key={col.id} className={styles.columnItem}>
+                                                    <ColumnIcon type={col.data_type} />
+                                                    <span className={`${styles.colName} ${col.is_primary_key ? styles.colNamePK : ''}`}>
+                                                        {col.name}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {/* Relationships */}
+                                        {tableRels.length > 0 && (
+                                            <div className={styles.detailGroup}>
+                                                <span className={styles.groupLabel}>RELATIONSHIPS</span>
+                                                {tableRels.map(rel => {
+                                                    const isOut = rel.from_table_id === table.id;
+                                                    const targetId = isOut ? rel.to_table_id : rel.from_table_id;
+                                                    const targetName = schema?.tables.find(t => t.id === targetId)?.name || 'Unknown';
+                                                    return (
+                                                        <div key={rel.id} className={styles.relItem}>
+                                                            <LinkIcon size={10} />
+                                                            <span>{isOut ? rel.from_column : rel.to_column}</span>
+                                                            <ArrowRight size={10} className={styles.relArrow} />
+                                                            <span 
+                                                                className={styles.relTarget}
+                                                                onClick={() => onLocateTable(targetId)}
+                                                            >
+                                                                {targetName}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {/* Views Section (Placeholder) */}
+                <div className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <span>Views</span>
+                        <span className={styles.count}>0</span>
+                    </div>
+                    <div className={styles.noResults}>No views defined</div>
+                </div>
+            </div>
+        </div>
+    );
+}
