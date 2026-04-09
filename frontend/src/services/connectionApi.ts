@@ -79,6 +79,9 @@ export const semanticApi = {
     updateRelationship(id: string, body: RelationshipUpdate, token: string): Promise<RelationshipRead> {
         return request<RelationshipRead>(`/api/semantic/relationships/${id}`, { method: 'PUT', body: JSON.stringify(body) }, token);
     },
+    getTablePreview(tableId: string, token: string, limit: number = 10): Promise<{ columns: string[], rows: any[] }> {
+        return request<{ columns: string[], rows: any[] }>(`/api/semantic/tables/${tableId}/preview?limit=${limit}`, {}, token);
+    },
 };
 
 export const workspaceApi = {

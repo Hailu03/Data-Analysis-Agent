@@ -20,6 +20,7 @@ import '@xyflow/react/dist/style.css';
 import styles from './SemanticLayerPage.module.css';
 import TableNode from '../../components/SemanticLayer/TableNode';
 import RelationshipModal from '../../components/SemanticLayer/RelationshipModal';
+import DataPreviewModal from '../../components/SemanticLayer/DataPreviewModal';
 import SemanticSidebar from '../../components/SemanticLayer/SemanticSidebar';
 import type { TableNodeData } from '../../components/SemanticLayer/TableNode';
 import { semanticApi } from '../../services/connectionApi';
@@ -33,6 +34,7 @@ const NODE_TYPES = { tableNode: TableNode };
 function schemaToFlow(schema: SchemaResponse, callbacks: {
     onUpdateDescription: (id: string, desc: string) => void;
     onUpdateColumnDescription: (id: string, desc: string) => void;
+    onPreview: (tableId: string, tableName: string) => void;
 }): { nodes: Node[]; edges: Edge[] } {
     const nodes: Node[] = schema.tables.map(t => ({
         id: t.id,
@@ -42,6 +44,7 @@ function schemaToFlow(schema: SchemaResponse, callbacks: {
             table: t,
             onUpdateDescription: callbacks.onUpdateDescription,
             onUpdateColumnDescription: callbacks.onUpdateColumnDescription,
+            onPreview: callbacks.onPreview,
         } satisfies TableNodeData,
     }));
 
@@ -72,6 +75,7 @@ function SemanticLayerContent() {
     const [loading, setLoading] = useState(false);
     const [schema, setSchema] = useState<SchemaResponse | null>(null);
     const [editingRel, setEditingRel] = useState<RelationshipRead | null>(null);
+    const [previewTable, setPreviewTable] = useState<{ id: string; name: string } | null>(null);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
     const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -95,6 +99,10 @@ function SemanticLayerContent() {
         await semanticApi.updateColumn(columnId, description, token);
     }, [getValidToken]);
 
+    const handleOpenPreview = useCallback((id: string, name: string) => {
+        setPreviewTable({ id, name });
+    }, []);
+
     // Load schema when datasource changes
     const loadSchema = useCallback(async (dsId: string) => {
         if (!dsId) return;
@@ -106,6 +114,7 @@ function SemanticLayerContent() {
             const { nodes: n, edges: e } = schemaToFlow(data, {
                 onUpdateDescription: handleUpdateTableDesc,
                 onUpdateColumnDescription: handleUpdateColumnDesc,
+                onPreview: handleOpenPreview,
             });
             setNodes(n);
             setEdges(e);
@@ -284,6 +293,14 @@ function SemanticLayerContent() {
                     onClose={() => setEditingRel(null)}
                     onSave={handleSaveRelationship}
                     onDelete={handleDeleteRelationship}
+                />
+            )}
+
+            {previewTable && (
+                <DataPreviewModal
+                    tableId={previewTable.id}
+                    tableName={previewTable.name}
+                    onClose={() => setPreviewTable(null)}
                 />
             )}
         </div>

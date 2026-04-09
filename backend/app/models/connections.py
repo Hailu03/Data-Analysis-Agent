@@ -111,3 +111,9 @@ class RelationshipCreate(BaseModel):
     to_column: str
     relation_type: str = "Many-to-one"
     description: str = ""
+
+
+class DataPreviewResponse(BaseModel):
+    columns: list[str]
+    rows: list[dict]
+

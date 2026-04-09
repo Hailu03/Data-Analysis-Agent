@@ -24,6 +24,7 @@ from app.models.connections import (
     SchemaResponse,
     TableRead,
     TableUpdate,
+    DataPreviewResponse,
 )
 
 router = APIRouter(prefix="/api/semantic", tags=["semantic"])
@@ -229,3 +230,75 @@ async def delete_relationship(
             if ds_id:
                 await index_columns_for_table(session, ds_id, from_table_id)
     background_tasks.add_task(_async_index)
+
+
+# ── Table Data Preview ────────────────────────────────────────────────────────
+@router.get("/tables/{table_id}/preview", response_model=DataPreviewResponse)
+async def preview_table_data(
+    table_id: str,
+    limit: int = 10,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    # 1. Fetch table to get its name and datasource 
+    result = await db.execute(select(SemanticTable).where(SemanticTable.id == table_id))
+    tbl = result.scalar_one_or_none()
+    if not tbl:
+        raise HTTPException(status_code=404, detail="Table not found")
+    
+    # 2. Fetch datasource with plain password
+    from app.db.crud.datasource import datasource_crud
+    ds_result = await datasource_crud.get_with_password(db, tbl.datasource_id)
+    if not ds_result:
+        raise HTTPException(status_code=404, detail="DataSource not found")
+    ds, plain_pw = ds_result
+
+    # 3. Setup connection dictionary for DuckDBService
+    ds_dict = {
+        "engine": ds.engine,
+        "name": ds.name,
+        "host": ds.host,
+        "port": ds.port,
+        "username": ds.username,
+        "plain_password": plain_pw,
+        "database": ds.database,
+        "ssl": ds.ssl,
+    }
+    alias = ds.name.replace(" ", "_").lower()
+
+    # 4. Handle files (duckdb engine)
+    workspace_files = []
+    if ds.engine == "duckdb":
+        from app.db.crud.workspace_file import workspace_file_crud
+        workspace_files = await workspace_file_crud.get_by_datasource(db, ds.id)
+
+    # 5. Execute query using DuckDB context
+    from app.services.duckdb_service import DuckDBService
+    try:
+        with DuckDBService.execution_context([ds_dict], workspace_files if ds.engine == "duckdb" else None) as conn:
+            if ds.engine != "duckdb":
+                schema_name = ds.schema_name or "public"
+                fq_name = f'"{alias}"."{schema_name}"."{tbl.name}"'
+                query = f"SELECT * FROM {fq_name} LIMIT {limit}"
+            else:
+                # For local files, the table name is directly used as a view
+                query = f"SELECT * FROM \"{tbl.name}\" LIMIT {limit}"
+            
+            df = conn.execute(query).fetch_df()
+            # Handle potential empty results
+            if df.empty:
+                return DataPreviewResponse(columns=[], rows=[])
+            
+            # Convert NaN to None for JSON compatibility
+            import pandas as pd
+            df = df.replace({pd.NA: None}).where(pd.notnull(df), None)
+            
+            return DataPreviewResponse(
+                columns=df.columns.tolist(),
+                rows=df.to_dict(orient="records")
+            )
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Preview failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to fetch data: {str(e)}")
+

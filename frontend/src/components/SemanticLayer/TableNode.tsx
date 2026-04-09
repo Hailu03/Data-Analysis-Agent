@@ -1,7 +1,7 @@
 import { memo, useState, useRef } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
-import { Key, Hash, AlignLeft, Type } from 'lucide-react';
+import { Key, Hash, AlignLeft, Type, Eye } from 'lucide-react';
 import styles from './TableNode.module.css';
 import type { TableRead, ColumnRead } from '../../types/semantic';
 
@@ -9,6 +9,7 @@ export interface TableNodeData {
     table: TableRead;
     onUpdateDescription: (tableId: string, description: string) => void;
     onUpdateColumnDescription: (columnId: string, description: string) => void;
+    onPreview?: (tableId: string, tableName: string) => void;
 }
 
 function typeIcon(type: string) {
@@ -91,7 +92,7 @@ function ColumnRow({
 // NodeProps defaults to NodeProps<Record<string,unknown>> — compatible with NodeTypes
 function TableNodeComponent({ data }: NodeProps) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { table, onUpdateDescription, onUpdateColumnDescription } = (data as any) as TableNodeData;
+    const { table, onUpdateDescription, onUpdateColumnDescription, onPreview } = (data as any) as TableNodeData;
     const [editingDesc, setEditingDesc] = useState(false);
     const [draftDesc, setDraftDesc] = useState(table.description);
 
@@ -105,7 +106,17 @@ function TableNodeComponent({ data }: NodeProps) {
             {/* Table header */}
             <div className={styles.header}>
                 <span className={styles.tableName}>📊 {table.name}</span>
-                <span className={styles.colCount}>{table.columns.length} cols</span>
+                <span className={styles.colCount}>{table.columns.length} </span>
+                <button 
+                    className={styles.btnPreview} 
+                    title="Xem thử dữ liệu"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onPreview?.(table.id, table.name);
+                    }}
+                >
+                    <Eye size={14} />
+                </button>
             </div>
 
             {/* Table description */}
