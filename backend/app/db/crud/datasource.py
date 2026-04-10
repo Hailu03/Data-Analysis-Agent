@@ -37,6 +37,7 @@ class DataSourceCreate(BaseModel):
     schema_name: str = "public"
     username: str
     plain_password: str
+    extra_params: dict | None = None
     ssl: bool = False
 
 
@@ -57,6 +58,7 @@ class DataSourceCRUD(CRUDBase[DataSource, DataSourceCreate, DataSourceUpdate]):
             schema_name=obj_in.schema_name,
             username=obj_in.username,
             encrypted_password=encrypt_password(obj_in.plain_password),
+            extra_params=obj_in.extra_params,
             ssl=obj_in.ssl,
         )
         db.add(ds)

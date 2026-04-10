@@ -25,7 +25,7 @@ async def handle_general(state: AgentState) -> dict:
     """Provide a direct friendly answer for greetings or general questions."""
     # This could also be moved to analyst service if needed
     from app.agent.providers.factory import LLMFactory
-    provider = LLMFactory.get_provider(temperature=0.3)
+    provider = LLMFactory.get_provider(temperature=1.0)
     
     intent = state.get("intent")
     question = state.get("question", "")
@@ -46,10 +46,18 @@ async def identify_tables(state: AgentState) -> dict:
     datasource_id = state.get("datasource_id")
     question = state.get("question", "")
     
+    # Initialize engine in state
+    engine = state.get("engine")
+    
     # 1. Try Vector Search for candidates (Top 50)
     candidate_names = await schema_service.search_relevant_tables(datasource_id, question, limit=50)
     
     async with AsyncSessionLocal() as session:
+        if not engine:
+            from app.db.crud.datasource import datasource_crud
+            ds = await datasource_crud.get(session, datasource_id)
+            engine = ds.engine if ds else "DuckDB"
+
         if candidate_names:
             # 2. Fetch metadata for these candidates
             stmt = select(SemanticTable).where(
@@ -76,7 +84,7 @@ async def identify_tables(state: AgentState) -> dict:
         table_info = "\n".join([f"- {t.name}: {t.description or 'No description'}" for t in tables])
 
     relevant_tables = await call_llm_with_retry(planner.identify_tables, question, table_info)
-    return {"relevant_tables": relevant_tables}
+    return {"relevant_tables": relevant_tables, "engine": engine}
 
 async def retrieve_schema(state: AgentState) -> dict:
     """Retrieve schema context based on question and relevant tables."""
@@ -92,8 +100,9 @@ async def generate_sql(state: AgentState) -> dict:
     schema_context = state.get("schema_context", "")
     question = state.get("question", "")
     sql_error = state.get("sql_error")
+    engine = state.get("engine", "DuckDB")
     
-    sql = await call_llm_with_retry(sql_service.generate_sql, question, schema_context, sql_error=sql_error)
+    sql = await call_llm_with_retry(sql_service.generate_sql, question, schema_context, engine_type=engine, sql_error=sql_error)
     return {"generated_sql": sql}
 
 async def execute_sql(state: AgentState) -> dict:

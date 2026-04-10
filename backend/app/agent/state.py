@@ -8,6 +8,7 @@ class AgentState(TypedDict):
     # Inputs
     datasource_id: str
     question: str
+    engine: Optional[str]
     
     # Intent
     intent: Optional[str]

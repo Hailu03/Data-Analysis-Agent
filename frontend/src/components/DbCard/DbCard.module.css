@@ -1,49 +1,73 @@
 .card {
-    background: var(--bg-card);
-    border: 1.5px solid var(--border);
-    border-radius: var(--radius);
-    padding: 22px 16px 18px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    justify-content: center;
+    padding: 32px 20px;
+    background: var(--bg-card, rgba(255, 255, 255, 0.03));
+    border: 1px solid var(--border-light, rgba(255, 255, 255, 0.05));
+    border-radius: 16px;
     cursor: pointer;
-    transition: all 0.25s ease;
+    transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
     position: relative;
-    width: 100%;
+    overflow: hidden;
+    gap: 12px;
 }
 
 .card:hover {
-    border-color: var(--purple);
-    transform: translateY(-3px);
-    box-shadow: 0 8px 32px rgba(124, 58, 237, 0.18);
+    background: var(--bg-hover, rgba(255, 255, 255, 0.06));
+    border-color: var(--purple-lt, #7c3aed);
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.3);
 }
 
-.card.selected {
-    border-color: var(--purple-lt);
-    background: rgba(124, 58, 237, 0.1);
-    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.25);
-    transform: translateY(-2px);
+.selected {
+    border-color: var(--purple, #7c3aed);
+    background: rgba(124, 58, 237, 0.06);
+    box-shadow: 0 0 0 1px var(--purple);
 }
 
 .logo {
-    width: 50px;
-    height: 50px;
-    border-radius: 12px;
+    width: 60px;
+    height: 60px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 26px;
+    font-size: 1.8rem;
+    border-radius: 14px;
+    transition: transform 0.3s ease;
+}
+
+.card:hover .logo {
+    transform: scale(1.1) rotate(5deg);
 }
 
 .name {
-    font-size: 0.85rem;
-    font-weight: 600;
+    font-size: 1.05rem;
+    font-weight: 700;
     color: var(--text);
-    text-align: center;
 }
 
 .tag {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 3px 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
     color: var(--text-muted);
+    opacity: 0.8;
+}
+
+/* Glassmorphism accent */
+.card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100%;
+    background: linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0) 100%);
+    pointer-events: none;
 }

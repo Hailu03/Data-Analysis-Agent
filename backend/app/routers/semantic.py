@@ -281,7 +281,7 @@ async def preview_table_data(
                 fq_name = f'"{alias}"."{schema_name}"."{tbl.name}"'
                 query = f"SELECT * FROM {fq_name} LIMIT {limit}"
             else:
-                # For local files, the table name is directly used as a view
+                # For local files, the search_path set in execution_context handles 'public'
                 query = f"SELECT * FROM \"{tbl.name}\" LIMIT {limit}"
             
             df = conn.execute(query).fetch_df()

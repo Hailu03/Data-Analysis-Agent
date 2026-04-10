@@ -13,6 +13,18 @@ from app.db.crud.chat import conversation_crud, chat_message_crud
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
+def format_agent_error(e: Exception) -> str:
+    """Transform technical LLM errors into friendly Vietnamese messages."""
+    msg = str(e).lower()
+    if "503" in msg or "service unavailable" in msg or "high demand" in msg:
+        return "Hệ thống AI đang bận hoặc quá tải (Lỗi 503), vui lòng thử lại sau giây lát."
+    if "429" in msg or "quota" in msg or "rate limit" in msg:
+        return "Hiện đã hết hạn mức sử dụng AI cho hôm nay, vui lòng quay lại sau."
+    if "timeout" in msg:
+        return "Quá trình xử lý mất quá nhiều thời gian, vui lòng thử lại."
+    
+    # Generic error mask
+    return f"Đã xảy ra lỗi khi xử lý yêu cầu: {str(e)}"
 
 def _sse_event(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
@@ -81,7 +93,7 @@ async def chat_with_data(
         traceback.print_exc()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Agent error: {str(e)}"
+            detail=format_agent_error(e)
         )
 
 
@@ -124,7 +136,7 @@ async def chat_with_data_stream(
                 "chart_config": final_result.get("chart_config"),
             })
         except Exception as e:
-            yield _sse_event("error", {"detail": f"Agent error: {str(e)}"})
+            yield _sse_event("error", {"detail": format_agent_error(e)})
 
     return StreamingResponse(
         event_generator(),

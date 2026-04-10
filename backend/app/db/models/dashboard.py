@@ -14,6 +14,9 @@ class DashboardItem(Base):
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    datasource_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("datasources.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     config: Mapped[dict] = mapped_column(JSON, nullable=False)  # Chart configuration
     data: Mapped[list] = mapped_column(JSON, nullable=False)    # Chart data results

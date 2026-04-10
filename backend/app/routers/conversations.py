@@ -12,13 +12,15 @@ router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
 @router.get("", response_model=List[ConversationRead])
 async def list_conversations(
+    datasource_id: str = None,
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
     current_user: UserRead = Depends(get_current_user)
 ):
-    """Lấy danh sách các cuộc hội thoại của user hiện tại"""
-    conversations = await conversation_crud.get_by_user(db, current_user.id, skip=skip, limit=limit)
+    """Lấy danh sách các cuộc hội thoại của user hiện tại, có thể lọc theo datasource"""
+    print(f"DEBUG: list_conversations - user_id={current_user.id}, datasource_id='{datasource_id}'")
+    conversations = await conversation_crud.get_by_user(db, current_user.id, datasource_id=datasource_id, skip=skip, limit=limit)
     return conversations
 
 @router.get("/{conversation_id}", response_model=ConversationWithMessages)

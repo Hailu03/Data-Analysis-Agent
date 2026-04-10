@@ -9,8 +9,11 @@ from app.db.models.chat import Conversation, ChatMessage
 from app.models.chat import ConversationCreate, ChatMessageCreate
 
 class CRUDConversation(CRUDBase[Conversation, ConversationCreate, ConversationCreate]):
-    async def get_by_user(self, db: AsyncSession, user_id: str, skip: int = 0, limit: int = 100) -> List[Conversation]:
-        query = select(self.model).where(self.model.user_id == user_id).order_by(desc(self.model.created_at)).offset(skip).limit(limit)
+    async def get_by_user(self, db: AsyncSession, user_id: str, datasource_id: str = None, skip: int = 0, limit: int = 100) -> List[Conversation]:
+        query = select(self.model).where(self.model.user_id == user_id)
+        if datasource_id and str(datasource_id).strip():
+            query = query.where(self.model.datasource_id == str(datasource_id).strip())
+        query = query.order_by(desc(self.model.created_at)).offset(skip).limit(limit)
         result = await db.execute(query)
         return list(result.scalars().all())
     

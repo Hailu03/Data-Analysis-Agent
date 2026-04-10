@@ -13,12 +13,37 @@ class SQLService:
         self.provider = provider or LLMFactory.get_provider()
 
     async def generate_sql(self, question: str, schema_context: str, engine_type: str = "DuckDB", sql_error: str = None) -> str:
+        dialect = "DAX" if engine_type.lower() == "powerbi" else engine_type
+        
         prompt = f"""
-        You are an expert {engine_type} developer. 
+        You are an expert {dialect} developer. 
         You are given a database schema context and a user question.
-        Your task is to write a purely valid {engine_type} query to answer the question.
-        IMPORTANT: Always gracefully handle NULL values. When sorting explicitly to find Top/Bottom records, either use `IS NOT NULL` filters or `NULLS LAST` to prevent NULLs from appearing at the top of the results.
-        Only return the SQL code. Do not include markdown code block formatting like ```sql...```, just the raw SQL.
+        Your task is to write a purely valid {dialect} query to answer the question.
+        """
+        
+        if dialect == "DAX":
+            prompt += """
+            IMPORTANT for DAX:
+            - Always start with `EVALUATE`.
+            - Use `SUMMARIZECOLUMNS` or `SELECTCOLUMNS` for complex queries.
+            - Ensure table and column names are correctly escaped with single quotes for tables and brackets for columns, e.g., 'Table'[Column].
+            - If the user asks for a simple list, `EVALUATE 'TableName'` is enough.
+            """
+        elif dialect.lower() == "duckdb":
+            prompt += """
+            IMPORTANT for DuckDB:
+            - All local files (CSV, Excel) are ALREADY registered as views in the database.
+            - DO NOT use `read_csv_auto()`, `read_parquet()`, or specify file paths (e.g., 'data/file.csv') in your SQL.
+            - Use only the provided Table Name directly.
+            - Prefix with `public.` if it appears in the schema context.
+            """
+        else:
+            prompt += """
+            IMPORTANT for SQL: Always gracefully handle NULL values. When sorting explicitly to find Top/Bottom records, either use `IS NOT NULL` filters or `NULLS LAST` to prevent NULLs from appearing at the top of the results.
+            """
+
+        prompt += f"""
+        Only return the {dialect} code. Do not include markdown code block formatting like ```sql...```, just the raw code.
 
         [SCHEMA CONTEXT]
         {schema_context}
@@ -31,19 +56,23 @@ class SQLService:
             prompt += f"""
             
             [PREVIOUS ERROR]
-            The previous SQL you generated caused this error:
+            The previous {dialect} you generated caused this error:
             {sql_error}
-            Please fix the SQL query to resolve this error.
+            Please fix the query to resolve this error.
             """
             
         res = await self.provider.ainvoke(prompt, config={"run_name": "sql_generator"})
         sql = res.strip()
         
         # Clean up markdown if present
-        if sql.startswith("```sql"):
-            sql = sql[6:]
-        if sql.endswith("```"):
-            sql = sql[:-3]
+        if sql.startswith("```"):
+            # skip the language tag
+            lines = sql.split("\n")
+            if len(lines) > 1 and not lines[0].strip().isalnum():
+                 sql = "\n".join(lines[1:-1])
+            else:
+                 sql = sql.strip("`").strip()
+        
         return sql.strip()
 
     async def execute_sql(self, datasource_id: str, sql: str) -> dict:
@@ -53,6 +82,23 @@ class SQLService:
                 return {"sql_error": "Datasource not found."}
             ds, plain_pw = ds_info
             files = await workspace_file_crud.get_by_datasource(session, datasource_id)
+
+        if ds.engine.lower() == "powerbi":
+            from app.services.powerbi_service import PowerBIService
+            try:
+                # Power BI uses extra_params for IDs
+                workspace_id = ds.extra_params.get("workspace_id") if ds.extra_params else ds.port
+                dataset_id = ds.extra_params.get("dataset_id") if ds.extra_params else ds.database
+                tenant_id = ds.host
+                client_id = ds.username
+                client_secret = plain_pw
+                
+                token = await PowerBIService.get_access_token(tenant_id, client_id, client_secret)
+                results = await PowerBIService.execute_query(workspace_id, dataset_id, sql, token)
+                return {"sql_results": results[:700], "sql_error": None}
+            except Exception as e:
+                logger.error(f"Power BI execution error: {e}")
+                return {"sql_error": str(e)}
 
         ds_dict = {
             "engine": ds.engine,
@@ -74,6 +120,12 @@ class SQLService:
                         conn.execute(f"USE \"{alias}\".\"{schema_filter}\"")
                     except Exception as ex:
                         logger.warning(f"Failed to switch to {alias}.{schema_filter}: {ex}")
+                else:
+                    # For DuckDB (local files), ensure we are in the 'public' schema context
+                    try:
+                        conn.execute("SET search_path = 'public,main'")
+                    except Exception as ex:
+                        logger.warning(f"Failed to set search_path for DuckDB: {ex}")
 
                 results = DuckDBService.execute_query(conn, sql)
                 return {"sql_results": results[:700], "sql_error": None}

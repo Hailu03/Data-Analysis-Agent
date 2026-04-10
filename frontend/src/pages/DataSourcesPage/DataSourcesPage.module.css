@@ -1,64 +1,158 @@
 .page {
-    padding: 28px 32px;
+    padding: 32px 40px;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 32px;
     overflow-y: auto;
     flex: 1;
-    animation: fadeIn 0.25s ease;
+    background: radial-gradient(circle at 0% 0%, rgba(124, 58, 237, 0.05) 0%, transparent 50%),
+        radial-gradient(circle at 100% 100%, rgba(124, 58, 237, 0.03) 0%, transparent 50%);
+    animation: fadeIn 0.4s ease-out;
 }
 
 .pageHeader {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 20px;
+    padding-bottom: 8px;
 }
 
 .title {
-    font-size: 1.4rem;
-    font-weight: 700;
+    font-size: 1.6rem;
+    font-weight: 800;
     color: var(--text);
+    letter-spacing: -0.02em;
 }
 
 .subtitle {
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     color: var(--text-muted);
-    margin-top: 4px;
+    margin-top: 6px;
 }
 
 .btnAdd {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 20px;
-    background: linear-gradient(135deg, var(--purple), var(--purple-lt));
+    gap: 10px;
+    padding: 12px 24px;
+    background: linear-gradient(135deg, var(--purple), #9333ea);
     color: #fff;
     border: none;
-    border-radius: 10px;
-    font-size: 0.85rem;
+    border-radius: 12px;
+    font-size: 0.9rem;
     font-weight: 600;
     white-space: nowrap;
-    transition: opacity var(--transition), transform 0.1s;
-    flex-shrink: 0;
+    transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
 }
 
 .btnAdd:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.4);
+    filter: brightness(1.1);
 }
 
-.sectionLabel {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+.btnAdd:active {
+    transform: translateY(0);
+}
+
+.contentLayout {
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+}
+
+.mainSection,
+.catalogSection {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.sectionTitle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.sectionTitle h3 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.catalogSection .sectionTitle {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.catalogSection .sectionTitle p {
+    font-size: 0.85rem;
     color: var(--text-muted);
-    margin-bottom: 12px;
+}
+
+.countBadge {
+    background: rgba(124, 58, 237, 0.1);
+    color: var(--purple);
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.loaderArea {
+    padding: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 16px;
+    border: 1px dashed rgba(255, 255, 255, 0.1);
 }
 
 .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 24px;
+}
+
+.spin {
+    animation: rotate 1s linear infinite;
+}
+
+@keyframes rotate {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 768px) {
+    .page {
+        padding: 20px;
+    }
+
+    .pageHeader {
+        flex-direction: column;
+        align-items: flex-start;
+    }
 }

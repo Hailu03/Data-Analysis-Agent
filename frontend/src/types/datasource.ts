@@ -5,7 +5,8 @@ export type DbEngine =
     | 'sqlserver'
     | 'snowflake'
     | 'clickhouse'
-    | 'duckdb';
+    | 'duckdb'
+    | 'powerbi';
 
 export interface DbEngineInfo {
     id: DbEngine;
@@ -25,6 +26,7 @@ export interface ConnectionConfig {
     schema: string;
     username: string;
     password: string;
+    extra_params?: Record<string, any> | null;
     ssl: boolean;
 }
 

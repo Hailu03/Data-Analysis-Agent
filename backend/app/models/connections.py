@@ -15,6 +15,7 @@ class ConnectionTestRequest(BaseModel):
     schema_name: str = "public"
     username: str
     plain_password: str
+    extra_params: dict | None = None
     ssl: bool = False
 
 
@@ -33,6 +34,7 @@ class DataSourceCreate(BaseModel):
     schema_name: str = "public"
     username: str
     plain_password: str
+    extra_params: dict | None = None
     ssl: bool = False
 
 
@@ -45,7 +47,8 @@ class DataSourceRead(BaseModel):
     database: str
     schema_name: str
     username: str
-    ssl: bool
+    extra_params: dict | None = None
+    ssl: bool = False
     status: str
     created_at: datetime
 

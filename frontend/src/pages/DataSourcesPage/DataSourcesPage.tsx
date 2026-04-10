@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import styles from './DataSourcesPage.module.css';
 import DbCard from '../../components/DbCard/DbCard';
@@ -44,6 +44,8 @@ export default function DataSourcesPage({ onSelectDs }: DataSourcesPageProps) {
     const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
     const [targetWorkspace, setTargetWorkspace] = useState<{ id: string, name: string } | null>(null);
 
+    const catalogRef = useRef<HTMLDivElement>(null);
+
     // ── Load connections on mount ───────────────────────────────────────────
     const loadConnections = useCallback(async () => {
         try {
@@ -65,6 +67,11 @@ export default function DataSourcesPage({ onSelectDs }: DataSourcesPageProps) {
         setEditingId(null);
         setInitialPanelData(null);
         setPanelOpen(true);
+    };
+
+    const handleQuickAdd = () => {
+        catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
+        // Subtle blink effect or focus could be added here
     };
 
     const closePanel = () => {
@@ -145,41 +152,55 @@ export default function DataSourcesPage({ onSelectDs }: DataSourcesPageProps) {
                     <h1 className={styles.title}>🔌 Kết nối Nguồn Dữ liệu</h1>
                     <p className={styles.subtitle}>Quản lý và cấu hình kết nối tới các cơ sở dữ liệu của bạn</p>
                 </div>
-                <button className={styles.btnAdd} onClick={() => openPanel()}>
+                <button className={styles.btnAdd} onClick={handleQuickAdd}>
                     <Plus size={16} />
-                    Thêm kết nối mới
+                    Kết nối nguồn mới
                 </button>
             </div>
 
-            {loading ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', padding: '2rem' }}>
-                    <Loader2 size={18} className={styles.spin} /> Đang tải kết nối…
-                </div>
-            ) : (
-                <ConnectedList 
-                    connections={connections} 
-                    onDelete={handleDelete} 
-                    onSync={handleSync} 
-                    onEdit={handleEdit} 
-                    onManageFiles={handleManageFiles}
-                    onSelect={onSelectDs}
-                />
-            )}
-
-            {/* DB type grid */}
-            <section>
-                <div className={styles.sectionLabel}>Chọn loại database để thêm mới</div>
-                <div className={styles.grid}>
-                    {DB_ENGINES.map((engine) => (
-                        <DbCard
-                            key={engine.id}
-                            engine={engine}
-                            selected={selectedEngine === engine.id && panelOpen}
-                            onClick={() => openPanel(engine.id)}
+            <div className={styles.contentLayout}>
+                {/* Left: Active connections */}
+                <div className={styles.mainSection}>
+                    <div className={styles.sectionTitle}>
+                        <h3>Kết nối của bạn</h3>
+                        <span className={styles.countBadge}>{connections.length}</span>
+                    </div>
+                    
+                    {loading ? (
+                        <div className={styles.loaderArea}>
+                            <Loader2 size={18} className={styles.spin} /> Đang tải kết nối…
+                        </div>
+                    ) : (
+                        <ConnectedList 
+                            connections={connections} 
+                            onDelete={handleDelete} 
+                            onSync={handleSync} 
+                            onEdit={handleEdit} 
+                            onManageFiles={handleManageFiles}
+                            onSelect={onSelectDs}
                         />
-                    ))}
+                    )}
                 </div>
-            </section>
+
+                {/* Right/Bottom: Engine Catalog */}
+                <div className={styles.catalogSection} ref={catalogRef}>
+                    <div className={styles.sectionTitle}>
+                        <h3>Thư viện nguồn dữ liệu</h3>
+                        <p>Chọn một loại database để bắt đầu tích hợp</p>
+                    </div>
+                    
+                    <div className={styles.grid}>
+                        {DB_ENGINES.map((engine) => (
+                            <DbCard
+                                key={engine.id}
+                                engine={engine}
+                                selected={selectedEngine === engine.id && panelOpen}
+                                onClick={() => openPanel(engine.id)}
+                            />
+                        ))}
+                    </div>
+                </div>
+            </div>
 
             <ConnectionPanel 
                 open={panelOpen} 

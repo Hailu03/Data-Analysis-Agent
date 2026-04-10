@@ -235,7 +235,7 @@ function SemanticLayerContent() {
                     <div className={styles.toolbarRight}>
                         <div className={styles.dsSelector}>
                             <Database size={16} className={styles.dsIcon} />
-                            <span className={styles.dsName}>{workspaceDs?.name ?? 'Chưa chọn'} ({workspaceDs?.engine})</span>
+                            <span className={styles.dsName}>{workspaceDs?.name ?? 'Chưa chọn'}</span>
                         </div>
                         <button className={styles.btnRefresh} onClick={() => loadSchema(selectedId)} disabled={!selectedId || loading}>
                             {loading ? <Loader2 size={14} className={styles.spin} /> : <RefreshCw size={14} />}

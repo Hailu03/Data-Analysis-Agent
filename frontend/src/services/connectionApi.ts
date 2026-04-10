@@ -30,12 +30,15 @@ export interface ConnectionTestRequest {
     schema_name?: string;
     username: string;
     plain_password: string;
+    extra_params?: Record<string, any> | null;
     ssl: boolean;
 }
 export interface ConnectionTestResult { success: boolean; latency_ms?: number; error?: string; }
 export interface DataSourceRead {
     id: string; name: string; engine: string; host: string | null; port: number | null;
-    database: string | null; schema_name: string | null; username: string | null; ssl: boolean;
+    database: string | null; schema_name: string | null; username: string | null; 
+    extra_params?: Record<string, any> | null;
+    ssl: boolean;
     status: string; created_at: string;
 }
 

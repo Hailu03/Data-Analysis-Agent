@@ -7,7 +7,7 @@ from app.agent.providers.base import BaseLLMProvider
 class LiteLLMProvider(BaseLLMProvider):
     """Implementation of BaseLLMProvider using LiteLLM."""
     
-    def __init__(self, model_name: str, temperature: float = 0.0, **kwargs: Any):
+    def __init__(self, model_name: str, temperature: float = 1.0, **kwargs: Any):
         # Map our internal settings to environment variables expected by LiteLLM
         if settings.google_api_key:
             os.environ["GEMINI_API_KEY"] = settings.google_api_key
@@ -35,6 +35,6 @@ class LLMFactory:
     """Factory for creating LLM providers."""
     
     @staticmethod
-    def get_provider(model_name: str = None, temperature: float = 0.0) -> BaseLLMProvider:
+    def get_provider(model_name: str = None, temperature: float = 1.0) -> BaseLLMProvider:
         model = model_name or settings.llm_model_name
         return LiteLLMProvider(model_name=model, temperature=temperature)

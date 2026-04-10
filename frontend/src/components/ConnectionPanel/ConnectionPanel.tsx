@@ -23,6 +23,7 @@ const DEFAULT_FORM: Omit<ConnectionConfig, 'engine'> = {
     schema: 'public',
     username: '',
     password: '',
+    extra_params: {},
     ssl: false,
 };
 
@@ -68,7 +69,13 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
         try {
             const token = await getValidToken();
             const result = await connectionApi.testConnection(
-                { ...form, engine: selectedEngine, plain_password: form.password, schema_name: form.schema },
+                { 
+                    ...form, 
+                    engine: selectedEngine, 
+                    plain_password: form.password, 
+                    schema_name: form.schema,
+                    extra_params: form.extra_params
+                },
                 token,
             );
             // Map API response shape to local shape
@@ -82,8 +89,10 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
     };
 
     const isDuckDB = selectedEngine === 'duckdb';
+    const isPowerBI = selectedEngine === 'powerbi';
+    
     const canTest = !isDuckDB && form.host && form.database && form.username && form.password && selectedEngine;
-    const canSave = isDuckDB ? (form.name.length > 2) : testResult?.success;
+    const canSave = (isDuckDB || isPowerBI) ? (form.name.length > 2) : testResult?.success;
 
     const handleSave = () => {
         if (!selectedEngine || (!isDuckDB && !testResult?.success) || (isDuckDB && form.name.length <= 2)) return;
@@ -154,6 +163,67 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
                                 Bạn có thể tải lên nhiều file CSV, Excel hoặc dán link Google Sheet.
                             </div>
                         </div>
+                    ) : isPowerBI ? (
+                        <>
+                            <div className={styles.infoBox} style={{ background: 'rgba(242,200,17,0.05)', borderColor: 'rgba(242,200,17,0.2)' }}>
+                                <Zap size={20} style={{ color: '#F2C811' }} />
+                                <div>
+                                    <h4 style={{ margin: '0 0 4px 0', fontSize: 14 }}>Power BI (Service Principal)</h4>
+                                    Cung cấp thông tin Application ID và Secret từ Azure Portal.
+                                </div>
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Tenant ID <span className={styles.req}>*</span></label>
+                                <input
+                                    type="text"
+                                    placeholder="Ví dụ: 72f988bf-..."
+                                    value={form.host}
+                                    onChange={(e) => handleField('host', e.target.value)}
+                                />
+                            </div>
+
+                            <div className={styles.row}>
+                                <div className={styles.formGroup}>
+                                    <label>Client ID <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="Application ID"
+                                        value={form.username}
+                                        onChange={(e) => handleField('username', e.target.value)}
+                                    />
+                                </div>
+                                <div className={styles.formGroup}>
+                                    <label>Client Secret <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="password"
+                                        placeholder="••••••••"
+                                        value={form.password}
+                                        onChange={(e) => handleField('password', e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Workspace ID <span className={styles.req}>*</span></label>
+                                <input
+                                    type="text"
+                                    placeholder="UUID của Group Workspace"
+                                    value={form.extra_params?.workspace_id || ''}
+                                    onChange={(e) => handleField('extra_params', { ...form.extra_params, workspace_id: e.target.value })}
+                                />
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Dataset ID <span className={styles.req}>*</span></label>
+                                <input
+                                    type="text"
+                                    placeholder="UUID của Semantic Model"
+                                    value={form.database}
+                                    onChange={(e) => handleField('database', e.target.value)}
+                                />
+                            </div>
+                        </>
                     ) : (
                         <>
                             {/* Host + Port */}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { dashboardApi, type DashboardItem } from '../../services/dashboardApi';
 import styles from '../ChatPage/ChatPage.module.css';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LineChart, Line, PieChart, Pie, Cell, ScatterChart, Scatter } from 'recharts';
@@ -70,6 +71,9 @@ function renderChart(data: any[], config: any) {
 
 export default function ChartsPage() {
     const { getValidToken } = useAuth();
+    const { selectedDs } = useWorkspace();
+    const datasourceId = selectedDs?.id;
+
     const [charts, setCharts] = useState<DashboardItem[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -86,9 +90,10 @@ export default function ChartsPage() {
 
     useEffect(() => {
         (async () => {
+            setLoading(true);
             try {
                 const token = await getValidToken();
-                const items = await dashboardApi.listItems(token);
+                const items = await dashboardApi.listItems(token, datasourceId);
                 setCharts(items);
             } catch (err) {
                 console.error('Failed to fetch dashboard items:', err);
@@ -98,7 +103,7 @@ export default function ChartsPage() {
                 setLoading(false);
             }
         })();
-    }, [getValidToken]);
+    }, [getValidToken, datasourceId]);
 
     return (
         <div style={{ padding: 32, height: '100vh', overflowY: 'auto', boxSizing: 'border-box' }}>

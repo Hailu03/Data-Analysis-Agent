@@ -43,6 +43,12 @@ export default function ChatPage() {
     const { selectedDs: workspaceDs } = useWorkspace();
     const datasourceId = workspaceDs?.id ?? '';
 
+    // Reset active conversation when datasource changes
+    useEffect(() => {
+        setActiveConvId(null);
+        setMessages([]);
+    }, [datasourceId]);
+
     const [conversations, setConversations] = useState<ConversationRead[]>([]);
     const [activeConvId, setActiveConvId] = useState<string | null>(null);
 
@@ -73,18 +79,18 @@ export default function ChatPage() {
         return acc;
     }, [] as { id: string, question: string, sql: string }[]);
 
-    // Initial load
+    // Initial load & refresh on DS change
     useEffect(() => {
         (async () => {
             try {
                 const token = await getValidToken();
-                const convs = await chatApi.listConversations(token);
+                const convs = await chatApi.listConversations(token, datasourceId);
                 setConversations(convs);
             } catch (err) {
                 console.error(err);
             }
         })();
-    }, [getValidToken]);
+    }, [getValidToken, datasourceId]);
 
     // Load active conversation messages
     useEffect(() => {
@@ -178,7 +184,7 @@ export default function ChatPage() {
                     if (!activeConvId && res.conversation_id) {
                         setActiveConvId(res.conversation_id);
                         try {
-                            const convs = await chatApi.listConversations(token);
+                            const convs = await chatApi.listConversations(token, datasourceId);
                             setConversations(convs);
                         } catch (refreshError) {
                             console.error('Failed to refresh conversations:', refreshError);
@@ -408,7 +414,8 @@ export default function ChatPage() {
                                                                 dashboardApi.addItem({
                                                                     title: msg.chart_config!.title,
                                                                     config: msg.chart_config!,
-                                                                    data: msg.sql_results!
+                                                                    data: msg.sql_results!,
+                                                                    datasource_id: datasourceId
                                                                 }, token).then(() => {
                                                                     toast.success('Đã thêm biểu đồ vào Dashboard!');
                                                                 }).catch(err => {

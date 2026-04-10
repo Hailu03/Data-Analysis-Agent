@@ -57,6 +57,14 @@ export const DB_ENGINES: DbEngineInfo[] = [
         defaultPort: 0,
         color: 'rgba(124,58,237,0.15)',
     },
+    {
+        id: 'powerbi',
+        name: 'Power BI',
+        emoji: '📊',
+        tag: 'Microsoft',
+        defaultPort: 0,
+        color: 'rgba(242,200,17,0.15)',
+    },
 ];
 
 export const DB_ENGINE_MAP: Record<DbEngine, DbEngineInfo> = Object.fromEntries(

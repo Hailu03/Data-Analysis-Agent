@@ -90,21 +90,32 @@ class DuckDBService:
 
             # 3. Attach local files (Workspace Files)
             if workspace_files:
+                # Create a 'public' schema to match PostgreSQL conventions if it doesn't exist
+                conn.execute("CREATE SCHEMA IF NOT EXISTS public;")
+                
                 for f in workspace_files:
                     table_name = f.table_name
                     file_path = f.file_path
                     file_type = f.file_type
                     
+                    # Create views inside 'public' schema
                     if file_type in ["csv", "gsheet"]:
-                        conn.execute(f"CREATE OR REPLACE VIEW \"{table_name}\" AS SELECT * FROM read_csv_auto('{file_path}')")
+                        conn.execute(f"CREATE OR REPLACE VIEW public.\"{table_name}\" AS SELECT * FROM read_csv_auto('{file_path}')")
                     elif file_type == "excel":
                         try:
                              df = pd.read_excel(file_path)
-                             conn.register(table_name, df)
+                             # In DuckDB, register creates a temporary table in 'main'. 
+                             # We'll create a view in 'public' pointing to it.
+                             temp_table = f"_temp_{table_name}"
+                             conn.register(temp_table, df)
+                             conn.execute(f"CREATE OR REPLACE VIEW public.\"{table_name}\" AS SELECT * FROM {temp_table}")
                         except Exception as ex:
                              logger.error(f"Failed to load excel {table_name}: {ex}")
                     elif file_type == "parquet":
-                        conn.execute(f"CREATE OR REPLACE VIEW \"{table_name}\" AS SELECT * FROM read_parquet('{file_path}')")
+                        conn.execute(f"CREATE OR REPLACE VIEW public.\"{table_name}\" AS SELECT * FROM read_parquet('{file_path}')")
+
+                # Ensure public is searched first so we can refer to tables by name only
+                conn.execute("SET search_path = 'public,main,pg_catalog';")
 
             yield conn
             

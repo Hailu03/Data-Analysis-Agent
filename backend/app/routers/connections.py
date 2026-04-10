@@ -56,11 +56,19 @@ async def test_connection(
     
     t0 = time.monotonic()
     try:
-        with DuckDBService.execution_context([ds_dict]) as conn:
-            # Try to query the information_schema to ensure it's actually working
-            # Use the alias we generated in DuckDBService (lowercase name)
-            alias = body.name.replace(" ", "_").lower() or "db"
-            conn.execute(f"SELECT 1")
+        if body.engine.lower() == "powerbi":
+            from app.services.powerbi_service import PowerBIService
+            tenant_id = body.host
+            client_id = body.username
+            client_secret = body.plain_password
+            await PowerBIService.get_access_token(tenant_id, client_id, client_secret)
+            # If we got a token, auth is successful
+        else:
+            with DuckDBService.execution_context([ds_dict]) as conn:
+                # Try to query the information_schema to ensure it's actually working
+                # Use the alias we generated in DuckDBService (lowercase name)
+                alias = body.name.replace(" ", "_").lower() or "db"
+                conn.execute(f"SELECT 1")
             
         latency = round((time.monotonic() - t0) * 1000, 1)
         return ConnectionTestResult(success=True, latency_ms=latency)
@@ -111,6 +119,7 @@ async def update_connection(
     ds.database = body.database
     ds.schema_name = body.schema_name
     ds.username = body.username
+    ds.extra_params = body.extra_params
     ds.ssl = body.ssl
     
     from app.db.crud.datasource import encrypt_password
@@ -179,66 +188,109 @@ async def introspect_schema(
     }
     alias = ds.name.replace(" ", "_").lower()
 
-    # DuckDB Introspection
-    with DuckDBService.execution_context([ds_dict], workspace_files if ds.engine == "duckdb" else None) as conn:
-        if ds.engine != "duckdb":
-            schema_filter = ds.schema_name or "public"
-            table_query = f"SELECT table_name FROM information_schema.tables WHERE table_catalog = '{alias}' AND table_schema = '{schema_filter}'"
-            table_names = [r[0] for r in conn.execute(table_query).fetchall()]
-        else:
-            table_names = [f.table_name for f in workspace_files]
-        
-        for tname in table_names:
-            sem_table = SemanticTable(
-                datasource_id=ds_id,
-                name=tname,
-                pos_x=x,
-                pos_y=y,
-            )
-            db.add(sem_table)
-            await db.flush()
+    # ── Power BI Introspection ──────────────────────────────────────────
+    if ds.engine.lower() == "powerbi":
+        from app.services.powerbi_service import PowerBIService
+        try:
+            workspace_id = ds.extra_params.get("workspace_id") if ds.extra_params else ds.port
+            dataset_id = ds.extra_params.get("dataset_id") if ds.extra_params else ds.database
+            tenant_id = ds.host
+            client_id = ds.username
+            client_secret = plain_pw
             
-            table_map[tname] = sem_table
-            col_map[sem_table.id] = {}
-
-            # Introspect columns
-            if ds.engine == "duckdb":
-                col_data = conn.execute(f"PRAGMA table_info('{tname}')").fetchall()
-            else:
-                schema_filter = ds.schema_name or "public"
-                fq_name = f'"{alias}"."{schema_filter}"."{tname}"'
-                col_data = conn.execute(f"PRAGMA table_info({fq_name})").fetchall()
+            token = await PowerBIService.get_access_token(tenant_id, client_id, client_secret)
+            schema = await PowerBIService.introspect_schema(workspace_id, dataset_id, token)
+            
+            for tname, columns in schema.items():
+                sem_table = SemanticTable(datasource_id=ds_id, name=tname, pos_x=x, pos_y=y)
+                db.add(sem_table)
+                await db.flush()
+                table_map[tname] = sem_table
                 
-            col_infos = [{"name": c[1], "type": c[2], "nullable": c[3] == 0, "is_pk": c[5] == 1} for c in col_data]
-
-            cols_out: list[ColumnRead] = []
-            for col in col_infos:
-                sem_col = SemanticColumn(
-                    table_id=sem_table.id,
-                    name=col["name"],
-                    data_type=str(col["type"]),
-                    is_primary_key=col["is_pk"],
-                    is_nullable=col["nullable"],
+                cols_out = []
+                for col in columns:
+                    sem_col = SemanticColumn(
+                        table_id=sem_table.id,
+                        name=col["name"],
+                        data_type=col["type"],
+                        description="",
+                        is_primary_key=False,
+                        is_nullable=True
+                    )
+                    db.add(sem_col)
+                    await db.flush()
+                    cols_out.append(ColumnRead.model_validate(sem_col))
+                
+                tables_out.append(TableRead(
+                    id=sem_table.id, name=sem_table.name, description="",
+                    pos_x=sem_table.pos_x, pos_y=sem_table.pos_y, columns=cols_out
+                ))
+                x += 320
+                if x > 1200: x = 50; y += 260
+        except Exception as e:
+            logger.error(f"Power BI introspection failed: {e}")
+            raise HTTPException(status_code=500, detail=str(e))
+    else:
+        # DuckDB / SQL Introspection
+        with DuckDBService.execution_context([ds_dict], workspace_files if ds.engine == "duckdb" else None) as conn:
+            if ds.engine != "duckdb":
+                schema_filter = ds.schema_name or "public"
+                table_query = f"SELECT table_name FROM information_schema.tables WHERE table_catalog = '{alias}' AND table_schema = '{schema_filter}'"
+                table_names = [r[0] for r in conn.execute(table_query).fetchall()]
+            else:
+                table_names = [f.table_name for f in workspace_files]
+            
+            for tname in table_names:
+                sem_table = SemanticTable(
+                    datasource_id=ds_id,
+                    name=tname,
+                    pos_x=x,
+                    pos_y=y,
                 )
-                db.add(sem_col)
+                db.add(sem_table)
                 await db.flush()
                 
-                col_map[sem_table.id][col["name"]] = sem_col
-                cols_out.append(ColumnRead.model_validate(sem_col))
-
-            tables_out.append(TableRead(
-                id=sem_table.id,
-                name=sem_table.name,
-                description=sem_table.description,
-                pos_x=sem_table.pos_x,
-                pos_y=sem_table.pos_y,
-                columns=cols_out,
-            ))
-            # Spread nodes in a grid
-            x += 320
-            if x > 1200:
-                x = 50
-                y += 260
+                table_map[tname] = sem_table
+                col_map[sem_table.id] = {}
+    
+                # Introspect columns
+                if ds.engine == "duckdb":
+                    col_data = conn.execute(f"PRAGMA table_info(public.\"{tname}\")").fetchall()
+                else:
+                    schema_filter = ds.schema_name or "public"
+                    fq_name = f'"{alias}"."{schema_filter}"."{tname}"'
+                    col_data = conn.execute(f"PRAGMA table_info({fq_name})").fetchall()
+                    
+                col_infos = [{"name": c[1], "type": c[2], "nullable": c[3] == 0, "is_pk": c[5] == 1} for c in col_data]
+    
+                cols_out: list[ColumnRead] = []
+                for col in col_infos:
+                    sem_col = SemanticColumn(
+                        table_id=sem_table.id,
+                        name=col["name"],
+                        data_type=str(col["type"]),
+                        is_primary_key=col["is_pk"],
+                        is_nullable=col["nullable"],
+                    )
+                    db.add(sem_col)
+                    await db.flush()
+                    
+                    col_map[sem_table.id][col["name"]] = sem_col
+                    cols_out.append(ColumnRead.model_validate(sem_col))
+    
+                tables_out.append(TableRead(
+                    id=sem_table.id,
+                    name=sem_table.name,
+                    description=sem_table.description,
+                    pos_x=sem_table.pos_x,
+                    pos_y=sem_table.pos_y,
+                    columns=cols_out,
+                ))
+                # Spread nodes in a grid
+                x += 320
+                if x > 1200:
+                    x = 50
+                    y += 260
 
         # ── Introspect Foreign Keys ──────────────────────────────────────────
         if ds.engine != "duckdb":

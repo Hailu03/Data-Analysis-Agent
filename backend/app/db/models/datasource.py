@@ -4,7 +4,7 @@ DataSource ORM model — stores connection config with encrypted password.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Integer, String, func, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -24,6 +24,7 @@ class DataSource(Base):
     schema_name: Mapped[str] = mapped_column(String(128), nullable=False, default="public")
     username: Mapped[str] = mapped_column(String(128), nullable=False)
     encrypted_password: Mapped[str] = mapped_column(String(512), nullable=False)
+    extra_params: Mapped[dict] = mapped_column(JSON, nullable=True)  # New: extra config
     ssl: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="connected")
     created_at: Mapped[datetime] = mapped_column(

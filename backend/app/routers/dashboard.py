@@ -11,10 +11,12 @@ router = APIRouter()
 
 @router.get("/", response_model=List[DashboardItemRead])
 async def list_items(
+    datasource_id: str = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    return await get_dashboard_items(db, current_user.id)
+    print(f"DEBUG: dashboard.list_items - user_id={current_user.id}, datasource_id='{datasource_id}'")
+    return await get_dashboard_items(db, current_user.id, datasource_id=datasource_id)
 
 @router.post("/", response_model=DashboardItemRead)
 async def add_item(

@@ -159,8 +159,13 @@ export const chatApi = {
         }
     },
 
-    async listConversations(token: string): Promise<ConversationRead[]> {
-        const response = await fetch(`${BASE_URL}/api/conversations`, {
+    async listConversations(token: string, datasourceId?: string): Promise<ConversationRead[]> {
+        let url = `${BASE_URL}/api/conversations`;
+        if (datasourceId) {
+            url += `?datasource_id=${encodeURIComponent(datasourceId)}`;
+        }
+        
+        const response = await fetch(url, {
             credentials: 'include',
             headers: {
                 Authorization: `Bearer ${token}`,
