@@ -1,10 +1,13 @@
 import logging
-import json
+from pydantic import BaseModel, Field
+from typing import List
 from app.agent.providers.factory import LLMFactory
 from app.agent.providers.base import BaseLLMProvider
-from app.agent.utils import clean_json_output
 
 logger = logging.getLogger(__name__)
+
+class TableRouting(BaseModel):
+    relevant_tables: List[str] = Field(..., description="List of table names needed to answer the question")
 
 class PlannerService:
     def __init__(self, provider: BaseLLMProvider = None):
@@ -41,8 +44,6 @@ User message: {question}'''
     async def identify_tables(self, question: str, tables_metadata: str) -> list[str]:
         prompt = f"""You are a database routing agent.
 Given the user's question and a list of available tables, identify WHICH tables are needed to answer the question.
-Return ONLY a JSON array of table names. Do not output any markdown code blocks or explanations.
-Example output: ["users", "orders"]
 
 [USER QUESTION]
 {question}
@@ -51,16 +52,12 @@ Example output: ["users", "orders"]
 {tables_metadata}"""
 
         try:
-            res = await self.provider.ainvoke(prompt, config={"run_name": "table_identifier"})
-            content = clean_json_output(res)
-            
-            try:
-                relevant_tables = json.loads(content)
-            except json.JSONDecodeError:
-                content_fixed = content.replace("'", '"')
-                relevant_tables = json.loads(content_fixed)
-                
-            return relevant_tables if isinstance(relevant_tables, list) else []
+            res: TableRouting = await self.provider.ainvoke_structured(
+                prompt, 
+                schema=TableRouting,
+                config={"run_name": "table_identifier"}
+            )
+            return res.relevant_tables
         except Exception as e:
             logger.warning(f"Table routing failed: {e}")
             return []

@@ -44,3 +44,25 @@ async def call_llm_with_retry(func, *args, max_retries=2, initial_delay=2.0, **k
                     await asyncio.sleep(delay)
                     continue
             raise e
+
+def summarize_data(results: list[dict], max_rows: int = 5) -> str:
+    """
+    Summarize query results for the LLM context.
+    Provides columns, total row count, and a small sample to avoid context overflow.
+    """
+    if not results:
+        return "No results found."
+    
+    total_rows = len(results)
+    columns = list(results[0].keys())
+    sample = results[:max_rows]
+    
+    summary = {
+        "status": "Success",
+        "total_rows_found": total_rows,
+        "columns": columns,
+        "sample_data": sample,
+        "note": f"Showing first {len(sample)} rows out of {total_rows}." if total_rows > max_rows else "Showing all rows."
+    }
+    
+    return json.dumps(summary, indent=2, default=str)

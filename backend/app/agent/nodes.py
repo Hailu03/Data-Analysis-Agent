@@ -68,17 +68,21 @@ async def identify_tables(state: AgentState) -> dict:
             tables = res.scalars().all()
         else:
             # 3. Fallback: If no vector search results (e.g. not indexed), 
-            # only load ALL if the total count is small (< 100)
+            # don't load everything if it's too many.
             count_stmt = select(func.count(SemanticTable.id)).where(SemanticTable.datasource_id == datasource_id)
             count_res = await session.execute(count_stmt)
             total_count = count_res.scalar() or 0
             
-            if total_count < 100:
+            if 0 < total_count <= 30:
                 stmt = select(SemanticTable).where(SemanticTable.datasource_id == datasource_id)
                 res = await session.execute(stmt)
                 tables = res.scalars().all()
+            elif total_count > 30:
+                logger.warning(f"Too many tables ({total_count}) and no vector results. Loading top 15 as hint.")
+                stmt = select(SemanticTable).where(SemanticTable.datasource_id == datasource_id).limit(15)
+                res = await session.execute(stmt)
+                tables = res.scalars().all()
             else:
-                logger.warning(f"Too many tables ({total_count}) and no vector results. Consider indexing.")
                 tables = []
 
         table_info = "\n".join([f"- {t.name}: {t.description or 'No description'}" for t in tables])

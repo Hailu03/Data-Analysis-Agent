@@ -27,7 +27,7 @@ class Base(DeclarativeBase):
 async def init_db() -> None:
     """Create all tables on startup (dev convenience)."""
     async with engine.begin() as conn:
-        from app.db import models  # noqa: F401 – ensure all ORM models are registered
+        from app.db import models
         await conn.run_sync(Base.metadata.create_all)
 
 

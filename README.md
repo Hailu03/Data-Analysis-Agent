@@ -97,13 +97,17 @@ DataAgent uses a tiered architecture to ensure scalability and reliability:
 4.  **DuckDB Execution Layer:** The "Engine Room" that attaches various data sources (Remote DBs & Local Files) on-the-fly to execute federated queries.
 5.  **Semantic Layer:** A dedicated database schema that stores mappings between business terms and technical table/column names.
 
+<p align="center">
+  <img src="docs/images/Screenshot%202026-04-10%20110557.png" />
+</p>
+
 ---
 
 ## 📸 Screenshots
 
 | Chat Interface | Semantic Layer Management |
 | :---: | :---: |
-| ![Chat UI Placeholder](docs/ui-screenshot/Screenshot%202026-04-09%20141924.png) | ![Semantic Sidebar Placeholder](docs/ui-screenshot/Screenshot%202026-04-09%20142020.png) |
+| ![Chat UI Placeholder](docs/images/Screenshot%202026-04-09%20141924.png) | ![Semantic Sidebar Placeholder](docs/images/Screenshot%202026-04-09%20142020.png) |
 
 ---
 

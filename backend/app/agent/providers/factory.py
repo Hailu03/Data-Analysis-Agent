@@ -1,8 +1,11 @@
 import os
+import logging
 from typing import Any, AsyncIterator
 from langchain_community.chat_models import ChatLiteLLM
 from app.core.config import settings
 from app.agent.providers.base import BaseLLMProvider
+
+logger = logging.getLogger(__name__)
 
 class LiteLLMProvider(BaseLLMProvider):
     """Implementation of BaseLLMProvider using LiteLLM."""
@@ -30,6 +33,22 @@ class LiteLLMProvider(BaseLLMProvider):
         async for chunk in self.llm.astream(prompt, **kwargs):
             if chunk.content:
                 yield str(chunk.content)
+
+    async def ainvoke_structured(self, prompt: str, schema: Any, **kwargs: Any) -> Any:
+        try:
+            # Check if the LLM has with_structured_output (standard in modern LangChain)
+            if hasattr(self.llm, "with_structured_output"):
+                structured_llm = self.llm.with_structured_output(schema)
+                return await structured_llm.ainvoke(prompt, **kwargs)
+            else:
+                # Fallback for older versions or limited models
+                res = await self.ainvoke(prompt, **kwargs)
+                from app.agent.utils import clean_json_output
+                import json
+                return schema.model_validate_json(clean_json_output(res))
+        except Exception as e:
+            logger.error(f"Structured output failed: {e}")
+            raise e
 
 class LLMFactory:
     """Factory for creating LLM providers."""

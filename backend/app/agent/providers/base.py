@@ -13,3 +13,8 @@ class BaseLLMProvider(ABC):
     async def astream(self, prompt: str, **kwargs: Any) -> AsyncIterator[str]:
         """Stream the LLM response."""
         pass
+
+    @abstractmethod
+    async def ainvoke_structured(self, prompt: str, schema: Any, **kwargs: Any) -> Any:
+        """Invoke the LLM and return a structured output (Pydantic model)."""
+        pass
