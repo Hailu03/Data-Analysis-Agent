@@ -105,3 +105,68 @@ class SemanticEmbedding(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class SemanticMetric(Base):
+    __tablename__ = "semantic_metrics"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    datasource_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("datasources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    table_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("semantic_tables.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
+    expression: Mapped[str] = mapped_column(Text, nullable=False)
+    format_type: Mapped[str] = mapped_column(String(64), nullable=False, default="Number")  # Number, Currency, Percent
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    table: Mapped["SemanticTable"] = relationship("SemanticTable")
+
+
+class SemanticCalculationGroup(Base):
+    __tablename__ = "semantic_calculation_groups"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    datasource_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("datasources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    items: Mapped[list["SemanticCalculationItem"]] = relationship(
+        "SemanticCalculationItem", 
+        back_populates="group", 
+        cascade="all, delete-orphan",
+        lazy="selectin"
+    )
+
+
+class SemanticCalculationItem(Base):
+    __tablename__ = "semantic_calculation_items"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    group_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("semantic_calculation_groups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
+    expression: Mapped[str] = mapped_column(Text, nullable=False)  # e.g. "TOTALYTD({{METRIC}}, 'Date'[Date])"
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    group: Mapped["SemanticCalculationGroup"] = relationship("SemanticCalculationGroup", back_populates="items")

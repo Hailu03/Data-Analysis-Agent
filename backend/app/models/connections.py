@@ -90,10 +90,73 @@ class TableRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# ── Metrics & Calculation Groups ──────────────────────────────────────────────
+class MetricRead(BaseModel):
+    id: str
+    datasource_id: str
+    table_id: str | None
+    name: str
+    description: str
+    expression: str
+    format_type: str
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+class MetricCreate(BaseModel):
+    datasource_id: str
+    table_id: str | None = None
+    name: str
+    description: str = ""
+    expression: str
+    format_type: str = "Number"
+
+
+class MetricUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    expression: str | None = None
+    format_type: str | None = None
+
+
+class CalculationItemRead(BaseModel):
+    id: str
+    group_id: str
+    name: str
+    description: str
+    expression: str
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+class CalculationItemCreate(BaseModel):
+    name: str
+    description: str = ""
+    expression: str
+
+
+class CalculationGroupRead(BaseModel):
+    id: str
+    datasource_id: str
+    name: str
+    description: str
+    items: list[CalculationItemRead] = []
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+class CalculationGroupCreate(BaseModel):
+    datasource_id: str
+    name: str
+    description: str = ""
+
+
 class SchemaResponse(BaseModel):
     datasource_id: str
     tables: list[TableRead]
     relationships: list[RelationshipRead]
+    metrics: list[MetricRead] = []
+    calculation_groups: list[CalculationGroupRead] = []
 
 
 class TableUpdate(BaseModel):

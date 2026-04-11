@@ -12,7 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.database import get_db
-from app.db.models.semantic import SemanticColumn, SemanticRelationship, SemanticTable
+from app.db.models.semantic import (
+    SemanticColumn, 
+    SemanticRelationship, 
+    SemanticTable,
+    SemanticMetric,
+    SemanticCalculationGroup,
+    SemanticCalculationItem
+)
 from app.dependencies.auth import get_current_user
 from app.models.auth import UserRead
 from app.models.connections import (
@@ -25,6 +32,13 @@ from app.models.connections import (
     TableRead,
     TableUpdate,
     DataPreviewResponse,
+    MetricRead,
+    MetricCreate,
+    MetricUpdate,
+    CalculationGroupRead,
+    CalculationGroupCreate,
+    CalculationItemCreate,
+    CalculationItemRead,
 )
 
 router = APIRouter(prefix="/api/semantic", tags=["semantic"])
@@ -52,10 +66,26 @@ async def get_schema(
     )
     relationships = rels_result.scalars().all()
 
+    # Fetch metrics
+    metrics_result = await db.execute(
+        select(SemanticMetric).where(SemanticMetric.datasource_id == datasource_id)
+    )
+    metrics = metrics_result.scalars().all()
+
+    # Fetch calculation groups
+    groups_result = await db.execute(
+        select(SemanticCalculationGroup)
+        .where(SemanticCalculationGroup.datasource_id == datasource_id)
+        .options(selectinload(SemanticCalculationGroup.items))
+    )
+    groups = groups_result.scalars().all()
+
     return SchemaResponse(
         datasource_id=datasource_id,
         tables=[TableRead.model_validate(t) for t in tables],
         relationships=[RelationshipRead.model_validate(r) for r in relationships],
+        metrics=[MetricRead.model_validate(m) for m in metrics],
+        calculation_groups=[CalculationGroupRead.model_validate(g) for g in groups],
     )
 
 
@@ -276,4 +306,135 @@ async def preview_table_data(
         import logging
         logging.getLogger(__name__).error(f"Preview failed: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to fetch data: {str(e)}")
+
+
+# ── Metrics CRUD ──────────────────────────────────────────────────────────────
+@router.post("/metrics", response_model=MetricRead, status_code=status.HTTP_201_CREATED)
+async def create_metric(
+    body: MetricCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    metric = SemanticMetric(
+        datasource_id=body.datasource_id,
+        table_id=body.table_id,
+        name=body.name,
+        description=body.description,
+        expression=body.expression,
+        format_type=body.format_type,
+    )
+    db.add(metric)
+    await db.commit()
+    await db.refresh(metric)
+    return MetricRead.model_validate(metric)
+
+
+@router.put("/metrics/{metric_id}", response_model=MetricRead)
+async def update_metric(
+    metric_id: str,
+    body: MetricUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(select(SemanticMetric).where(SemanticMetric.id == metric_id))
+    metric = result.scalar_one_or_none()
+    if not metric:
+        raise HTTPException(status_code=404, detail="Metric not found")
+
+    if body.name is not None:
+        metric.name = body.name
+    if body.description is not None:
+        metric.description = body.description
+    if body.expression is not None:
+        metric.expression = body.expression
+    if body.format_type is not None:
+        metric.format_type = body.format_type
+
+    await db.commit()
+    await db.refresh(metric)
+    return MetricRead.model_validate(metric)
+
+
+@router.delete("/metrics/{metric_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_metric(
+    metric_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(select(SemanticMetric).where(SemanticMetric.id == metric_id))
+    metric = result.scalar_one_or_none()
+    if not metric:
+        raise HTTPException(status_code=404, detail="Metric not found")
+    await db.delete(metric)
+    await db.commit()
+
+
+# ── Calculation Groups CRUD ───────────────────────────────────────────────────
+@router.post("/calculation-groups", response_model=CalculationGroupRead, status_code=status.HTTP_201_CREATED)
+async def create_calculation_group(
+    body: CalculationGroupCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    group = SemanticCalculationGroup(
+        datasource_id=body.datasource_id,
+        name=body.name,
+        description=body.description,
+    )
+    db.add(group)
+    await db.commit()
+    await db.refresh(group)
+    return CalculationGroupRead.model_validate(group)
+
+
+@router.post("/calculation-groups/{group_id}/items", response_model=CalculationItemRead, status_code=status.HTTP_201_CREATED)
+async def add_calculation_item(
+    group_id: str,
+    body: CalculationItemCreate,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    # Verify group exists
+    res = await db.execute(select(SemanticCalculationGroup).where(SemanticCalculationGroup.id == group_id))
+    if not res.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    item = SemanticCalculationItem(
+        group_id=group_id,
+        name=body.name,
+        description=body.description,
+        expression=body.expression,
+    )
+    db.add(item)
+    await db.commit()
+    await db.refresh(item)
+    return CalculationItemRead.model_validate(item)
+
+
+@router.delete("/calculation-groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_calculation_group(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(select(SemanticCalculationGroup).where(SemanticCalculationGroup.id == group_id))
+    group = result.scalar_one_or_none()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+    await db.delete(group)
+    await db.commit()
+
+
+@router.delete("/calculation-items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_calculation_item(
+    item_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(select(SemanticCalculationItem).where(SemanticCalculationItem.id == item_id))
+    item = result.scalar_one_or_none()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    await db.delete(item)
+    await db.commit()
 

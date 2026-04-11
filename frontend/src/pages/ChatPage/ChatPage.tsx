@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
     LineChart, Line, PieChart, Pie, Cell, ScatterChart, Scatter
@@ -63,6 +64,7 @@ export default function ChatPage() {
     const [deleting, setDeleting] = useState(false);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const isStreamingRef = useRef(false);
 
     // Lấy danh sách câu hỏi -> SQL
     const queryHistory = messages.reduce((acc, msg, idx) => {
@@ -98,6 +100,9 @@ export default function ChatPage() {
             setMessages([]);
             return;
         }
+        // KHÔNG nạp lại tin nhắn từ server nếu chúng ta đang trong quá trình stream (tránh ghi đè tin nhắn đang stream)
+        if (isStreamingRef.current) return;
+
         (async () => {
             try {
                 const token = await getValidToken();
@@ -161,6 +166,7 @@ export default function ChatPage() {
         const currentInput = input;
         setInput('');
         setLoading(true);
+        isStreamingRef.current = true;
 
         try {
             const token = await getValidToken();
@@ -171,9 +177,20 @@ export default function ChatPage() {
             };
 
             await chatApi.streamMessage(payload, token, {
-                onStatus: (data) => {
+                onStatus: async (data: any) => {
                     setStreamStatus(data.message || 'Đang xử lý...');
                     setStreamAnswer('');
+                    
+                    // Nếu là chat mới và có ID trả về sớm từ backend
+                    if (!activeConvId && data.conversation_id) {
+                        setActiveConvId(data.conversation_id);
+                        try {
+                            const convs = await chatApi.listConversations(token, datasourceId);
+                            setConversations(convs);
+                        } catch (refreshError) {
+                            console.error('Failed to auto-refresh conversations:', refreshError);
+                        }
+                    }
                 },
                 onToken: (data) => {
                     if (data.content) {
@@ -221,6 +238,7 @@ export default function ChatPage() {
             toast.error(err.message || 'Có lỗi xảy ra khi streaming trả lời');
         } finally {
             setLoading(false);
+            isStreamingRef.current = false;
             setStreamStatus('');
             setStreamAnswer('');
         }
@@ -383,7 +401,7 @@ export default function ChatPage() {
                                         <div className={styles.content}>
                                             {msg.role === 'assistant' ? (
                                                 <div className={styles.markdown}>
-                                                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                                                 </div>
                                             ) : (
                                                 msg.content
@@ -405,7 +423,7 @@ export default function ChatPage() {
                                         {msg.chart_config && msg.sql_results && msg.sql_results.length > 0 && (
                                             <div className={styles.chartContainerWrapper}>
                                                 <div className={styles.chartHeader}>
-                                                    <h4 className={styles.chartTitle}>{msg.chart_config.title}</h4>
+                                                    <h4 className={styles.chartTitle} title={msg.chart_config.title}>{msg.chart_config.title}</h4>
                                                     <button 
                                                         className={styles.addToDashboardBtn}
                                                         onClick={() => {

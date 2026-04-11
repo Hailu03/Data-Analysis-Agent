@@ -1,4 +1,8 @@
-import type { SchemaResponse, TableUpdate, ColumnUpdate, RelationshipCreate, RelationshipRead, RelationshipUpdate } from '../types/semantic';
+import type { 
+    SchemaResponse, TableUpdate, ColumnUpdate, RelationshipCreate, RelationshipRead, RelationshipUpdate,
+    MetricRead, MetricCreate, MetricUpdate,
+    CalculationGroupRead, CalculationGroupCreate, CalculationItemRead, CalculationItemCreate
+} from '../types/semantic';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -89,6 +93,31 @@ export const semanticApi = {
     },
     getTablePreview(tableId: string, token: string, limit: number = 10): Promise<{ columns: string[], rows: any[] }> {
         return request<{ columns: string[], rows: any[] }>(`/api/semantic/tables/${tableId}/preview?limit=${limit}`, {}, token);
+    },
+
+    // Metrics
+    createMetric(body: MetricCreate, token: string): Promise<MetricRead> {
+        return request<MetricRead>('/api/semantic/metrics', { method: 'POST', body: JSON.stringify(body) }, token);
+    },
+    updateMetric(id: string, body: MetricUpdate, token: string): Promise<MetricRead> {
+        return request<MetricRead>(`/api/semantic/metrics/${id}`, { method: 'PUT', body: JSON.stringify(body) }, token);
+    },
+    deleteMetric(id: string, token: string): Promise<void> {
+        return request<void>(`/api/semantic/metrics/${id}`, { method: 'DELETE' }, token);
+    },
+
+    // Calculation Groups
+    createCalculationGroup(body: CalculationGroupCreate, token: string): Promise<CalculationGroupRead> {
+        return request<CalculationGroupRead>('/api/semantic/calculation-groups', { method: 'POST', body: JSON.stringify(body) }, token);
+    },
+    deleteCalculationGroup(id: string, token: string): Promise<void> {
+        return request<void>(`/api/semantic/calculation-groups/${id}`, { method: 'DELETE' }, token);
+    },
+    addCalculationItem(groupId: string, body: CalculationItemCreate, token: string): Promise<CalculationItemRead> {
+        return request<CalculationItemRead>(`/api/semantic/calculation-groups/${groupId}/items`, { method: 'POST', body: JSON.stringify(body) }, token);
+    },
+    deleteCalculationItem(id: string, token: string): Promise<void> {
+        return request<void>(`/api/semantic/calculation-items/${id}`, { method: 'DELETE' }, token);
     },
 };
 

@@ -12,7 +12,7 @@ class Conversation(Base):
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     datasource_id = Column(String(36), ForeignKey("datasources.id", ondelete="CASCADE"), nullable=False)
     title = Column(String(255), nullable=False)
-    created_at = Column(DateTime(timezone=True), default=datetime.datetime.now(datetime.UTC))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.datetime.now(datetime.UTC))
 
     messages = relationship("ChatMessage", backref="conversation", cascade="all, delete-orphan")
 
@@ -27,5 +27,4 @@ class ChatMessage(Base):
     generated_sql = Column(Text, nullable=True)
     sql_results = Column(JSON, nullable=True)
     chart_config = Column(JSON, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.datetime.now(datetime.UTC))
-
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.datetime.now(datetime.UTC))

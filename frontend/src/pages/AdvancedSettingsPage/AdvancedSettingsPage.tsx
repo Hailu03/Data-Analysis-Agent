@@ -1,11 +1,11 @@
 import { useState, useContext, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
-import { 
-    Save, 
-    Plus, 
-    Trash2, 
-    BookOpen, 
-    Loader2, 
+import {
+    Save,
+    Plus,
+    Trash2,
+    BookOpen,
+    Loader2,
     Terminal,
     HelpCircle,
     Database
@@ -20,7 +20,7 @@ type TabType = 'instructions' | 'samples';
 export default function AdvancedSettingsPage() {
     const { selectedDs } = useContext(WorkspaceContext);
     const { getValidToken } = useAuth();
-    
+
     const [activeTab, setActiveTab] = useState<TabType>('instructions');
     const [instructions, setInstructions] = useState('');
     const [sqlSamples, setSqlSamples] = useState<{ question: string; sql: string }[]>([]);
@@ -49,11 +49,11 @@ export default function AdvancedSettingsPage() {
 
     const handleSave = async () => {
         if (!selectedDs) return;
-        
+
         try {
             setIsSaving(true);
             const token = await getValidToken();
-            
+
             await connectionApi.updateConnection(selectedDs.id, {
                 name: selectedDs.name,
                 engine: selectedDs.engine,
@@ -62,7 +62,7 @@ export default function AdvancedSettingsPage() {
                 database: selectedDs.database ?? '',
                 schema_name: selectedDs.schema ?? 'public',
                 username: selectedDs.username ?? '',
-                plain_password: '', 
+                plain_password: '',
                 extra_params: selectedDs.extra_params ?? null,
                 ssl: selectedDs.ssl ?? false,
                 instructions,
@@ -83,21 +83,21 @@ export default function AdvancedSettingsPage() {
         <div className={styles.page}>
             <aside className={styles.sidebar}>
                 <div className={styles.sidebarTitle}>Cấu hình Agent</div>
-                <button 
+                <button
                     className={`${styles.menuItem} ${activeTab === 'instructions' ? styles.menuItemActive : ''}`}
                     onClick={() => setActiveTab('instructions')}
                 >
                     <BookOpen size={18} />
                     Hướng dẫn AI
                 </button>
-                <button 
+                <button
                     className={`${styles.menuItem} ${activeTab === 'samples' ? styles.menuItemActive : ''}`}
                     onClick={() => setActiveTab('samples')}
                 >
                     <Terminal size={18} />
                     Mẫu SQL
                 </button>
-                
+
                 <div style={{ marginTop: '2rem' }} className={styles.sidebarTitle}>Dữ liệu nguồn</div>
                 <div className={styles.menuItem} style={{ cursor: 'default', opacity: 0.8 }}>
                     <Database size={18} />
@@ -108,10 +108,10 @@ export default function AdvancedSettingsPage() {
             <main className={styles.content}>
                 <header className={styles.header}>
                     <h1 className={styles.title}>
-                        {activeTab === 'instructions' ? '📝 Hướng dẫn AI' : '🚀 Mẫu Câu hỏi SQL'}
+                        {activeTab === 'instructions' ? '📝 Hướng dẫn AI' : '🗄️ Mẫu Câu hỏi SQL'}
                     </h1>
                     <p className={styles.subtitle}>
-                        {activeTab === 'instructions' 
+                        {activeTab === 'instructions'
                             ? 'Thiết lập các quy tắc và ngữ cảnh nghiệp vụ để AI hiểu dữ liệu của bạn hơn.'
                             : 'Cung cấp các ví dụ thực tế giúp AI học cách truy vấn các bài toán khó.'}
                     </p>
@@ -123,7 +123,7 @@ export default function AdvancedSettingsPage() {
                             <p className={styles.labelInfo}>
                                 Những quy tắc này sẽ được AI ưu tiên hàng đầu mỗi khi tạo câu lệnh SQL cho nguồn dữ liệu <strong>{selectedDs.name}</strong>.
                             </p>
-                            <textarea 
+                            <textarea
                                 className={styles.textarea}
                                 placeholder="Ví dụ:
 - Luôn sử dụng JOIN với bảng 'customers' để lấy thông tin khách hàng.
@@ -149,7 +149,7 @@ export default function AdvancedSettingsPage() {
                                         <div className={styles.fieldLabel}>
                                             <HelpCircle size={14} /> Câu hỏi của người dùng
                                         </div>
-                                        <input 
+                                        <input
                                             className={styles.questionInput}
                                             placeholder="Nhập câu hỏi ví dụ..."
                                             value={sample.question}
@@ -160,7 +160,7 @@ export default function AdvancedSettingsPage() {
                                         <div className={styles.fieldLabel}>
                                             <Terminal size={14} /> Câu lệnh SQL tương ứng
                                         </div>
-                                        <textarea 
+                                        <textarea
                                             className={styles.sqlEditor}
                                             placeholder="SELECT * FROM table..."
                                             value={sample.sql}
@@ -170,7 +170,7 @@ export default function AdvancedSettingsPage() {
                                 </div>
                             </div>
                         ))}
-                        
+
                         <button className={styles.addBtn} onClick={handleAddSample}>
                             <Plus size={20} />
                             Thêm mẫu câu hỏi mới

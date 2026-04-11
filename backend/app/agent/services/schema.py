@@ -2,7 +2,15 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.db.database import AsyncSessionLocal
-from app.db.models.semantic import SemanticEmbedding, SemanticColumn, SemanticTable, SemanticRelationship
+from app.db.models.semantic import (
+    SemanticEmbedding, 
+    SemanticColumn, 
+    SemanticTable, 
+    SemanticRelationship,
+    SemanticMetric,
+    SemanticCalculationGroup,
+    SemanticCalculationItem
+)
 from app.db.crud.datasource import datasource_crud
 from app.services.rag_indexer import get_embedder
 
@@ -129,5 +137,40 @@ class SchemaService:
                         lines.append(f"  - {r.from_column} -> {full_to_name}.{r.to_column} (Type: {r.relation_type}){rel_desc}")
                         
                 context_parts.append("\n".join(lines))
+
+            # 5. Fetch Metrics
+            stmt_metrics = select(SemanticMetric).where(SemanticMetric.datasource_id == datasource_id)
+            res_metrics = await session.execute(stmt_metrics)
+            metrics = res_metrics.scalars().all()
+            if metrics:
+                metric_lines = ["\n--- AVAILABLE METRICS ---"]
+                for m in metrics:
+                    table_hint = ""
+                    if m.table_id:
+                        t = next((tbl for tbl in tables if tbl.id == m.table_id), None)
+                        if t: table_hint = f" (Primary Table: {t.name})"
+                    metric_lines.append(f"- Name: {m.name}{table_hint}")
+                    metric_lines.append(f"  Description: {m.description}")
+                    metric_lines.append(f"  Formula/Expression: {m.expression}")
+                context_parts.append("\n".join(metric_lines))
+
+            # 6. Fetch Calculation Groups
+            stmt_groups = (
+                select(SemanticCalculationGroup)
+                .options(selectinload(SemanticCalculationGroup.items))
+                .where(SemanticCalculationGroup.datasource_id == datasource_id)
+            )
+            res_groups = await session.execute(stmt_groups)
+            groups = res_groups.scalars().all()
+            if groups:
+                calc_lines = ["\n--- CALCULATION GROUPS ---"]
+                calc_lines.append("Use these templates to transform measurements (replace {{METRIC}} with the actual metric formula).")
+                for g in groups:
+                    calc_lines.append(f"Group: {g.name} - {g.description}")
+                    for item in g.items:
+                        calc_lines.append(f"  * {item.name}: {item.expression}")
+                context_parts.append("\n".join(calc_lines))
+
+            logger.info(f"Retrieved schema for datasource {datasource_id}: {context_parts}")
                 
             return "\n\n---\n\n".join(context_parts)

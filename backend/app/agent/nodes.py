@@ -1,4 +1,6 @@
 import logging
+import time
+import hashlib
 from typing import AsyncIterator
 from app.agent.state import AgentState
 from app.agent.services.planner import PlannerService
@@ -6,6 +8,7 @@ from app.agent.services.schema import SchemaService
 from app.agent.services.sql import SQLService
 from app.agent.services.analyst import AnalystService
 from app.agent.utils import call_llm_with_retry
+from app.core.redis import redis_client
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +17,9 @@ planner = PlannerService()
 schema_service = SchemaService()
 sql_service = SQLService()
 analyst = AnalystService()
+
+# Cache TTL
+CACHE_TTL = 3600  # 1 hour
 
 async def classify_intent(state: AgentState) -> dict:
     """Classify if the question is a general greeting or a data query."""
@@ -62,45 +68,20 @@ async def identify_tables(state: AgentState) -> dict:
         sql_samples = ds.sql_samples if ds else None
 
         if candidate_names:
-            # 2. Fetch metadata for these candidates
-            stmt = select(SemanticTable).where(
-                SemanticTable.datasource_id == datasource_id,
-                SemanticTable.name.in_(candidate_names)
-            )
-            res = await session.execute(stmt)
-            tables = res.scalars().all()
+            # Bypass LLM and use Vector Search candidates directly (Top 15)
+            relevant_tables = candidate_names[:15]
         else:
-            # 3. Fallback: If no vector search results (e.g. not indexed), 
-            # don't load everything if it's too many.
-            count_stmt = select(func.count(SemanticTable.id)).where(SemanticTable.datasource_id == datasource_id)
-            count_res = await session.execute(count_stmt)
-            total_count = count_res.scalar() or 0
-            
-            if 0 < total_count <= 30:
-                stmt = select(SemanticTable).where(SemanticTable.datasource_id == datasource_id)
-                res = await session.execute(stmt)
-                tables = res.scalars().all()
-            elif total_count > 30:
-                logger.warning(f"Too many tables ({total_count}) and no vector results. Loading top 15 as hint.")
-                stmt = select(SemanticTable).where(SemanticTable.datasource_id == datasource_id).limit(15)
-                res = await session.execute(stmt)
-                tables = res.scalars().all()
-            else:
-                tables = []
+            # Fallback: if no vector candidates, return top 15 tables blindly
+            stmt = select(SemanticTable.name).where(SemanticTable.datasource_id == datasource_id).limit(15)
+            res = await session.execute(stmt)
+            relevant_tables = list(res.scalars().all())
 
-        table_info = "\n".join([f"- {t.name}: {t.description or 'No description'}" for t in tables])
-
-    relevant_tables = await call_llm_with_retry(planner.identify_tables, question, table_info)
     return {
         "relevant_tables": relevant_tables, 
         "engine": engine, 
         "instructions": instructions, 
         "sql_samples": sql_samples
     }
-
-from app.core.redis import redis_client
-
-SCHEMA_CACHE_TTL = 24 * 3600  # 1 day
 
 async def retrieve_schema(state: AgentState) -> dict:
     """Retrieve schema context based on question and relevant tables. Cached in Redis for 1 day."""
@@ -119,19 +100,33 @@ async def retrieve_schema(state: AgentState) -> dict:
     context = await schema_service.retrieve_context(datasource_id, question, relevant_tables)
     
     # Update Redis cache
-    redis_client.set(cache_key, context, ex=SCHEMA_CACHE_TTL)
+    redis_client.set(cache_key, context, ex=CACHE_TTL)
     
     return {"schema_context": context, "sql_retries": 0, "sql_error": None}
 
 async def generate_sql(state: AgentState) -> dict:
     """Generate SQL query."""
-    schema_context = state.get("schema_context", "")
+    start_time = time.time()
+    datasource_id = state.get("datasource_id")
     question = state.get("question", "")
     sql_error = state.get("sql_error")
+    
+    # Check cache if there is no error (we don't want to use bad SQL)
+    cache_key = None
+    if not sql_error and datasource_id and question:
+        hashed_q = hashlib.md5(question.strip().lower().encode()).hexdigest()
+        cache_key = f"sql_cache:{datasource_id}:{hashed_q}"
+        cached_sql = redis_client.get(cache_key)
+        if cached_sql:
+            logger.info(f"Using cached SQL for question: {question} (Time: {time.time() - start_time:.2f}s)")
+            return {"generated_sql": cached_sql}
+
+    schema_context = state.get("schema_context", "")
     engine = state.get("engine", "DuckDB")
     instructions = state.get("instructions")
     sql_samples = state.get("sql_samples")
     
+    logger.info(f"Starting SQL generation for engine {engine}...")
     sql = await call_llm_with_retry(
         sql_service.generate_sql, 
         question, 
@@ -141,26 +136,45 @@ async def generate_sql(state: AgentState) -> dict:
         instructions=instructions,
         sql_samples=sql_samples
     )
+    
+    logger.info(f"SQL generation finished in {time.time() - start_time:.2f}s")
+    
+    # Save to cache if no error
+    if not sql_error and sql and cache_key:
+        redis_client.set(cache_key, sql, ex=CACHE_TTL)
+
     return {"generated_sql": sql}
 
 async def execute_sql(state: AgentState) -> dict:
     """Execute SQL query."""
+    start_time = time.time()
     datasource_id = state.get("datasource_id")
     generated_sql = state.get("generated_sql", "")
     
     if not generated_sql:   
         return {"sql_error": "No SQL generated.", "sql_retries": state.get("sql_retries", 0) + 1}
-        
+    
+    logger.info(f"Starting SQL execution for datasource {datasource_id}...")
     result = await sql_service.execute_sql(datasource_id, generated_sql)
+    
+    duration = time.time() - start_time
     if result.get("sql_error"):
+        logger.error(f"SQL execution failed in {duration:.2f}s: {result.get('sql_error')}")
         result["sql_retries"] = state.get("sql_retries", 0) + 1
+    else:
+        logger.info(f"SQL execution successful in {duration:.2f}s. Rows returned: {len(result.get('sql_results', []))}")
+        
     return result
 
 async def analyze_and_visualize(state: AgentState) -> dict:
     """Analyze results and generate visualization config."""
+    start_time = time.time()
     question = state.get("question", "")
     sql = state.get("generated_sql", "")
     results = state.get("sql_results", [])
     
+    logger.info("Starting result analysis...")
     analysis_result = await call_llm_with_retry(analyst.analyze_results, question, sql, results)
+    logger.info(f"Analysis finished in {time.time() - start_time:.2f}s")
+    
     return analysis_result

@@ -44,6 +44,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: help;
 }
 .addToDashboardBtn {
     display: flex;
@@ -99,6 +100,33 @@
     color: var(--text);
     line-height: 1.5; /* Giảm nhẹ độ cao dòng */
     font-size: 14.5px;
+}
+
+/* Styling cho bảng biểu Markdown */
+.markdown table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.markdown th, .markdown td {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    text-align: left;
+    font-size: 13.5px;
+}
+
+.markdown th {
+    background: rgba(124, 58, 237, 0.1);
+    color: #A78BFA;
+    font-weight: 600;
+}
+
+.markdown tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.02);
 }
 
 /* Quan trọng: Triệt tiêu margin của thẻ p khi nằm trong danh sách */

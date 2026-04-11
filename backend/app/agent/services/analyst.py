@@ -1,21 +1,10 @@
 import logging
-from pydantic import BaseModel, Field
 from typing import AsyncIterator, Any, Optional
 from app.agent.providers.factory import LLMFactory
 from app.agent.providers.base import BaseLLMProvider
-from app.agent.utils import call_llm_with_retry, summarize_data
+from app.agent.utils import call_llm_with_retry, summarize_data, extract_chart_config_from_text
 
 logger = logging.getLogger(__name__)
-
-class ChartConfig(BaseModel):
-    type: str = Field(..., description="bar|line|pie|scatter")
-    x: Optional[str] = Field(None, description="column name for x axis")
-    y: Optional[str] = Field(None, description="column name for y axis")
-    title: str = Field(..., description="chart title")
-
-class AnalysisResponse(BaseModel):
-    final_answer: str = Field(..., description="Vietnamese natural language answer summarizing the results")
-    chart_config: Optional[ChartConfig] = Field(None, description="Configuration for the chart if needed")
 
 class AnalystService:
     def __init__(self, provider: BaseLLMProvider = None):
@@ -27,7 +16,19 @@ class AnalystService:
         prompt = f"""
         You are a Data Analyst AI Assistant.
         Based on the user's question, the SQL query executed, and the results summary, 
-        provide a clear Vietnamese natural language answer and a chart configuration if applicable.
+        provide a clear Vietnamese natural language answer.
+        
+        If the data can be visualized into a chart, you MUST append a JSON code block AT THE VERY END of your response with the chart configuration.
+        Do NOT wrap the json block inside any other text.
+        Format for chart config JSON block:
+        ```json
+        {{
+            "type": "bar|line|pie|scatter",
+            "x": "column_for_x_axis",
+            "y": "column_for_y_axis",
+            "title": "Chart title"
+        }}
+        ```
 
         User question: {question}
         SQL executed: {sql}
@@ -36,16 +37,19 @@ class AnalystService:
         """
         
         try:
-            # Using structured output for reliability
-            res: AnalysisResponse = await self.provider.ainvoke_structured(
+            # Using astream to allow real-time token streaming to UI via LangGraph events
+            full_response = ""
+            async for chunk in self.provider.astream(
                 prompt, 
-                schema=AnalysisResponse,
                 config={"run_name": "final_analyst"}
-            )
+            ):
+                full_response += chunk
+            
+            cleaned_text, chart_config = extract_chart_config_from_text(full_response)
             
             return {
-                "final_answer": res.final_answer.strip() or "No text answer provided.",
-                "chart_config": res.chart_config.model_dump() if res.chart_config else None
+                "final_answer": cleaned_text.strip() or "Đã nhận kết quả nhưng không thể tạo câu trả lời.",
+                "chart_config": chart_config
             }
         except Exception as e:
             logger.error(f"Analysis failed: {e}")
@@ -55,8 +59,8 @@ class AnalystService:
             }
 
     async def stream_analysis(self, question: str, sql: str, results: list[dict]) -> AsyncIterator[str]:
-        # We'll use the 'ainvoke then token stream' for reliability.
         analysis_result = await call_llm_with_retry(self.analyze_results, question, sql, results)
         answer = analysis_result["final_answer"]
         for word in answer.split(" "):
             yield word + " "
+

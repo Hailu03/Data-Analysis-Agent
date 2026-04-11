@@ -1,3 +1,4 @@
+import logging
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,6 +13,7 @@ from app.models.chat import ChatRequest, ChatResponse, ChatMessageCreate, Conver
 from app.db.crud.chat import conversation_crud, chat_message_crud
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
+logger = logging.getLogger(__name__)
 
 def format_agent_error(e: Exception) -> str:
     """Transform technical LLM errors into friendly Vietnamese messages."""
@@ -107,28 +109,66 @@ async def chat_with_data_stream(
 
     async def event_generator():
         try:
-            yield _sse_event("status", {"step": "start", "message": "Đang khởi tạo luồng xử lý..."})
+            yield _sse_event("status", {
+                "step": "start", 
+                "message": "Đang khởi tạo luồng xử lý...",
+                "conversation_id": conversation_id
+            })
 
+            import asyncio
+            
+            q = asyncio.Queue()
+            
+            # Run the agent in a background task and push events to the queue
+            async def run_agent_task():
+                try:
+                    async for event in run_agent_stream(
+                        request.datasource_id, 
+                        request.message, 
+                        conversation_id
+                    ):
+                        await q.put(event)
+                    # Mark end of stream
+                    await q.put(None)
+                except Exception as e:
+                    logger.error(f"Error in background agent task: {e}")
+                    await q.put(e)
+
+            asyncio.create_task(run_agent_task())
+            
             final_result: dict | None = None
-            async for event in run_agent_stream(
-                request.datasource_id, 
-                request.message, 
-                conversation_id
-            ):
-                if event.get("type") == "status":
-                    yield _sse_event("status", {
-                        "step": event.get("step"),
-                        "message": event.get("message"),
-                    })
-                elif event.get("type") == "token":
-                    yield _sse_event("token", {
-                        "content": event.get("content", ""),
-                    })
-                elif event.get("type") == "final":
-                    final_result = event
+            
+            while True:
+                try:
+                    # Wait for an event from the queue. 
+                    # If no event for 10s, send keep-alive but KEEP WAITING on the same task.
+                    # We use wait_for on q.get(), which is safe here as it doesn't kill the background agent.
+                    item = await asyncio.wait_for(q.get(), timeout=10.0)
+                    
+                    if item is None: # Success end
+                        break
+                    
+                    if isinstance(item, Exception):
+                        raise item
+
+                    if item.get("type") == "status":
+                        yield _sse_event("status", {
+                            "step": item.get("step"),
+                            "message": item.get("message"),
+                        })
+                    elif item.get("type") == "token":
+                        yield _sse_event("token", {
+                            "content": item.get("content", ""),
+                        })
+                    elif item.get("type") == "final":
+                        final_result = item
+                except asyncio.TimeoutError:
+                    # Send an SSE comment to keep the connection alive (heartbeat)
+                    yield ": keepalive\n\n"
+                    continue
 
             if not final_result:
-                raise RuntimeError("Agent stream did not produce a final result")
+                raise RuntimeError("Agent stream finished without a final result - likely a crash in the background task")
 
             await _persist_turn(db, conversation_id, request.message, final_result)
 
@@ -140,7 +180,17 @@ async def chat_with_data_stream(
                 "chart_config": final_result.get("chart_config"),
             })
         except Exception as e:
-            yield _sse_event("error", {"detail": format_agent_error(e)})
+            error_msg = format_agent_error(e)
+            logger.error(f"Chat stream error: {e}")
+            # Lưu lại tin nhắn lỗi vào DB để người dùng vẫn thấy lịch sử
+            try:
+                await _persist_turn(db, conversation_id, request.message, {
+                    "final_answer": f"⚠️ {error_msg}"
+                })
+            except Exception as persist_err:
+                logger.error(f"Failed to persist error turn: {persist_err}")
+                
+            yield _sse_event("error", {"detail": error_msg})
 
     return StreamingResponse(
         event_generator(),

@@ -22,9 +22,11 @@ import TableNode from '../../components/SemanticLayer/TableNode';
 import RelationshipModal from '../../components/SemanticLayer/RelationshipModal';
 import DataPreviewModal from '../../components/SemanticLayer/DataPreviewModal';
 import SemanticSidebar from '../../components/SemanticLayer/SemanticSidebar';
+import MetricModal from '../../components/SemanticLayer/MetricModal';
+import CalculationGroupModal from '../../components/SemanticLayer/CalculationGroupModal';
 import type { TableNodeData } from '../../components/SemanticLayer/TableNode';
 import { semanticApi } from '../../services/connectionApi';
-import type { SchemaResponse, RelationshipRead } from '../../types/semantic';
+import type { SchemaResponse, RelationshipRead, MetricRead, CalculationGroupRead } from '../../types/semantic';
 import { useAuth } from '../../hooks/useAuth';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { Loader2, RefreshCw, PanelLeftClose, PanelLeftOpen, Database } from 'lucide-react';
@@ -77,6 +79,9 @@ function SemanticLayerContent() {
     const [editingRel, setEditingRel] = useState<RelationshipRead | null>(null);
     const [previewTable, setPreviewTable] = useState<{ id: string; name: string } | null>(null);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+    const [editingMetric, setEditingMetric] = useState<MetricRead | null | 'new'>(null);
+    const [editingCalcGroup, setEditingCalcGroup] = useState<CalculationGroupRead | null | 'new'>(null);
 
     const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -166,6 +171,106 @@ function SemanticLayerContent() {
         setEdges(eds => eds.filter(e => e.id !== id));
     };
 
+    // Metrics Handlers
+    const handleSaveMetric = async (data: any) => {
+        if (!schema) return;
+        const token = await getValidToken();
+        
+        if (editingMetric && editingMetric !== 'new') {
+            // Update
+            const updated = await semanticApi.updateMetric(editingMetric.id, data, token);
+            setSchema(prev => prev ? {
+                ...prev,
+                metrics: prev.metrics.map(m => m.id === updated.id ? updated : m)
+            } : prev);
+        } else {
+            // Create
+            const metric = await semanticApi.createMetric({
+                ...data,
+                datasource_id: schema.datasource_id,
+            }, token);
+            setSchema(prev => prev ? { ...prev, metrics: [...prev.metrics, metric] } : prev);
+        }
+    };
+
+    const handleDeleteMetric = async (id: string) => {
+        if (!confirm("Xóa metric này?")) return;
+        try {
+            const token = await getValidToken();
+            await semanticApi.deleteMetric(id, token);
+            setSchema(prev => prev ? { ...prev, metrics: prev.metrics.filter(m => m.id !== id) } : prev);
+            setEditingMetric(null);
+        } catch (e) { console.error('Failed to delete metric', e); }
+    };
+
+    // Calc Group Handlers
+    const handleSaveCalcGroup = async (data: any) => {
+        if (!schema) return;
+        const token = await getValidToken();
+        
+        if (editingCalcGroup && editingCalcGroup !== 'new') {
+            // Backend doesn't have update group yet, just skip or implement
+            // For now just keep existing logic
+        } else {
+            const group = await semanticApi.createCalculationGroup({
+                ...data,
+                datasource_id: schema.datasource_id,
+            }, token);
+            setSchema(prev => prev ? { ...prev, calculation_groups: [...prev.calculation_groups, group] } : prev);
+            setEditingCalcGroup(group); // Switch to editing mode to add items
+        }
+    };
+
+    const handleAddCalcItem = async (groupId: string, data: any) => {
+        try {
+            const token = await getValidToken();
+            const item = await semanticApi.addCalculationItem(groupId, data, token);
+            setSchema(prev => {
+                if (!prev) return null;
+                const newGroups = prev.calculation_groups.map(g => 
+                    g.id === groupId ? { ...g, items: [...g.items, item] } : g
+                );
+                // Also update editingCalcGroup if it's the one we're editing
+                if (editingCalcGroup && editingCalcGroup !== 'new' && editingCalcGroup.id === groupId) {
+                    setEditingCalcGroup(newGroups.find(g => g.id === groupId) || null);
+                }
+                return { ...prev, calculation_groups: newGroups };
+            });
+        } catch (e) { console.error('Failed to add calc item', e); }
+    };
+
+    const handleDeleteCalcItem = async (id: string) => {
+        try {
+            const token = await getValidToken();
+            await semanticApi.deleteCalculationItem(id, token);
+            setSchema(prev => {
+                if (!prev) return null;
+                const newGroups = prev.calculation_groups.map(g => ({
+                    ...g,
+                    items: g.items.filter(i => i.id !== id)
+                }));
+                // Sync editing state
+                if (editingCalcGroup && editingCalcGroup !== 'new') {
+                    setEditingCalcGroup(newGroups.find(g => g.id === editingCalcGroup.id) || null);
+                }
+                return { ...prev, calculation_groups: newGroups };
+            });
+        } catch (e) { console.error('Failed to delete calc item', e); }
+    };
+
+    const handleDeleteCalcGroup = async (id: string) => {
+        if (!confirm("Xóa nhóm tính toán này?")) return;
+        try {
+            const token = await getValidToken();
+            await semanticApi.deleteCalculationGroup(id, token);
+            setSchema(prev => prev ? {
+                ...prev,
+                calculation_groups: prev.calculation_groups.filter(g => g.id !== id)
+            } : prev);
+            setEditingCalcGroup(null);
+        } catch (e) { console.error('Failed to delete group', e); }
+    };
+
     // Create relationship when user connects two handles
     const onConnect = useCallback(async (connection: Connection) => {
         if (!connection.source || !connection.target || !schema) return;
@@ -213,7 +318,15 @@ function SemanticLayerContent() {
             <SemanticSidebar 
                 schema={schema} 
                 isOpen={isSidebarOpen} 
-                onLocateTable={handleLocateTable} 
+                onLocateTable={handleLocateTable}
+                onAddMetric={() => setEditingMetric('new')}
+                onEditMetric={setEditingMetric}
+                onDeleteMetric={handleDeleteMetric}
+                onAddCalcGroup={() => setEditingCalcGroup('new')}
+                onAddCalcItem={(id) => {
+                    const group = schema?.calculation_groups.find(g => g.id === id);
+                    if (group) setEditingCalcGroup(group);
+                }}
             />
 
             <div className={styles.rightCol}>
@@ -301,6 +414,28 @@ function SemanticLayerContent() {
                     tableId={previewTable.id}
                     tableName={previewTable.name}
                     onClose={() => setPreviewTable(null)}
+                />
+            )}
+
+            {editingMetric && (
+                <MetricModal
+                    metric={editingMetric === 'new' ? null : editingMetric}
+                    tables={schema?.tables || []}
+                    onClose={() => setEditingMetric(null)}
+                    onSave={handleSaveMetric}
+                    onDelete={handleDeleteMetric}
+                />
+            )}
+
+            {editingCalcGroup && (
+                <CalculationGroupModal
+                    group={editingCalcGroup === 'new' ? null : editingCalcGroup}
+                    tables={schema?.tables || []}
+                    onClose={() => setEditingCalcGroup(null)}
+                    onSaveGroup={handleSaveCalcGroup}
+                    onAddItem={handleAddCalcItem}
+                    onDeleteItem={handleDeleteCalcItem}
+                    onDeleteGroup={handleDeleteCalcGroup}
                 />
             )}
         </div>

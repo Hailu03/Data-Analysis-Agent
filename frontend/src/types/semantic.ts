@@ -32,6 +32,8 @@ export interface SchemaResponse {
     datasource_id: string;
     tables: TableRead[];
     relationships: RelationshipRead[];
+    metrics: MetricRead[];
+    calculation_groups: CalculationGroupRead[];
 }
 
 export interface TableUpdate {
@@ -56,5 +58,64 @@ export interface RelationshipCreate {
 
 export interface RelationshipUpdate {
     relation_type?: string;
+    description?: string;
+}
+
+// ── Metrics & Calculation Groups ──────────────────────────────────────────────
+
+export interface MetricRead {
+    id: string;
+    datasource_id: string;
+    table_id: string | null;
+    name: string;
+    description: string;
+    expression: string;
+    format_type: string;
+    created_at: string;
+}
+
+export interface MetricCreate {
+    datasource_id: string;
+    table_id?: string | null;
+    name: string;
+    description?: string;
+    expression: string;
+    format_type?: string;
+}
+
+export interface MetricUpdate {
+    name?: string;
+    description?: string;
+    expression?: string;
+    format_type?: string;
+}
+
+export interface CalculationItemRead {
+    id: string;
+    group_id: string;
+    name: string;
+    description: string;
+    expression: string;
+    created_at: string;
+}
+
+export interface CalculationItemCreate {
+    name: string;
+    description?: string;
+    expression: string;
+}
+
+export interface CalculationGroupRead {
+    id: string;
+    datasource_id: string;
+    name: string;
+    description: string;
+    items: CalculationItemRead[];
+    created_at: string;
+}
+
+export interface CalculationGroupCreate {
+    datasource_id: string;
+    name: string;
     description?: string;
 }

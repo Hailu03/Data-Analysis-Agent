@@ -119,7 +119,7 @@ export default function ChartsPage() {
                     {charts.map(chart => (
                         <div key={chart.id} className={styles.chartContainerWrapper}>
                             <div className={styles.chartHeader}>
-                                <h4 className={styles.chartTitle}>{chart.title}</h4>
+                                <h4 className={styles.chartTitle} title={chart.title}>{chart.title}</h4>
                                 <button 
                                     className={styles.deleteChartBtn}
                                     title="Xóa biểu đồ này khỏi Dashboard"

@@ -29,6 +29,25 @@ def clean_json_output(content: str) -> str:
             content = content[start_idx:end_idx+1]
     return content.strip()
 
+def extract_chart_config_from_text(content: str) -> tuple[str, dict | None]:
+    """
+    Extracts a JSON block representing a chart config from text output.
+    Returns: (cleaned_text, chart_config)
+    """
+    match = re.search(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", content)
+        
+    if match:
+        json_str = match.group(1)
+        try:
+            config = json.loads(json_str)
+            if isinstance(config, dict) and "type" in config:
+                cleaned = content[:match.start()].strip() + "\n" + content[match.end():].strip()
+                return cleaned.strip(), config
+        except json.JSONDecodeError:
+            pass
+            
+    return content, None
+
 async def call_llm_with_retry(func, *args, max_retries=2, initial_delay=2.0, **kwargs):
     """Wrapper to handle 503 UNAVAILABLE with exponential backoff."""
     # Note: 'func' should be an async function that performs the LLM call
