@@ -77,7 +77,7 @@ async def chat_with_data(
         conversation_id = await _ensure_conversation(db, current_user, request)
 
         # Run the LangGraph agent
-        result = await run_agent(request.datasource_id, request.message)
+        result = await run_agent(request.datasource_id, request.message, conversation_id)
         
         await _persist_turn(db, conversation_id, request.message, result)
         
@@ -110,7 +110,11 @@ async def chat_with_data_stream(
             yield _sse_event("status", {"step": "start", "message": "Đang khởi tạo luồng xử lý..."})
 
             final_result: dict | None = None
-            async for event in run_agent_stream(request.datasource_id, request.message):
+            async for event in run_agent_stream(
+                request.datasource_id, 
+                request.message, 
+                conversation_id
+            ):
                 if event.get("type") == "status":
                     yield _sse_event("status", {
                         "step": event.get("step"),

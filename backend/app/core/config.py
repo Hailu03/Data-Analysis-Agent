@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     # PostgreSQL
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/dataagent"
+    redis_url: str = "redis://localhost:6379/0"
 
     google_api_key: str = ""
     openai_api_key: str = ""

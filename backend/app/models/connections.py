@@ -36,6 +36,9 @@ class DataSourceCreate(BaseModel):
     plain_password: str
     extra_params: dict | None = None
     ssl: bool = False
+    instructions: str | None = None
+    sql_samples: list[dict] | None = None
+
 
 
 class DataSourceRead(BaseModel):
@@ -50,6 +53,8 @@ class DataSourceRead(BaseModel):
     extra_params: dict | None = None
     ssl: bool = False
     status: str
+    instructions: str | None = None
+    sql_samples: list[dict] | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -42,6 +42,10 @@ export interface SavedConnection {
     schema: string | null;
     username: string | null;
     status: ConnectionStatus;
+    extra_params?: Record<string, any> | null;
+    ssl: boolean;
+    instructions?: string;
+    sql_samples?: { question: string; sql: string }[];
     createdAt: string;
 }
 

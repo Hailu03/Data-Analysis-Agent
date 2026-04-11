@@ -53,10 +53,13 @@ async def identify_tables(state: AgentState) -> dict:
     candidate_names = await schema_service.search_relevant_tables(datasource_id, question, limit=50)
     
     async with AsyncSessionLocal() as session:
+        from app.db.crud.datasource import datasource_crud
+        ds = await datasource_crud.get(session, datasource_id)
         if not engine:
-            from app.db.crud.datasource import datasource_crud
-            ds = await datasource_crud.get(session, datasource_id)
             engine = ds.engine if ds else "DuckDB"
+        
+        instructions = ds.instructions if ds else None
+        sql_samples = ds.sql_samples if ds else None
 
         if candidate_names:
             # 2. Fetch metadata for these candidates
@@ -88,15 +91,36 @@ async def identify_tables(state: AgentState) -> dict:
         table_info = "\n".join([f"- {t.name}: {t.description or 'No description'}" for t in tables])
 
     relevant_tables = await call_llm_with_retry(planner.identify_tables, question, table_info)
-    return {"relevant_tables": relevant_tables, "engine": engine}
+    return {
+        "relevant_tables": relevant_tables, 
+        "engine": engine, 
+        "instructions": instructions, 
+        "sql_samples": sql_samples
+    }
+
+from app.core.redis import redis_client
+
+SCHEMA_CACHE_TTL = 24 * 3600  # 1 day
 
 async def retrieve_schema(state: AgentState) -> dict:
-    """Retrieve schema context based on question and relevant tables."""
+    """Retrieve schema context based on question and relevant tables. Cached in Redis for 1 day."""
     datasource_id = state.get("datasource_id")
     question = state.get("question", "")
     relevant_tables = state.get("relevant_tables", [])
     
+    cache_key = f"schema_cache:{datasource_id}"
+    
+    # Check Redis cache first
+    cached_context = redis_client.get(cache_key)
+    if cached_context:
+        logger.info(f"Using Redis cached schema context for datasource {datasource_id}")
+        return {"schema_context": cached_context, "sql_retries": 0, "sql_error": None}
+
     context = await schema_service.retrieve_context(datasource_id, question, relevant_tables)
+    
+    # Update Redis cache
+    redis_client.set(cache_key, context, ex=SCHEMA_CACHE_TTL)
+    
     return {"schema_context": context, "sql_retries": 0, "sql_error": None}
 
 async def generate_sql(state: AgentState) -> dict:
@@ -105,8 +129,18 @@ async def generate_sql(state: AgentState) -> dict:
     question = state.get("question", "")
     sql_error = state.get("sql_error")
     engine = state.get("engine", "DuckDB")
+    instructions = state.get("instructions")
+    sql_samples = state.get("sql_samples")
     
-    sql = await call_llm_with_retry(sql_service.generate_sql, question, schema_context, engine_type=engine, sql_error=sql_error)
+    sql = await call_llm_with_retry(
+        sql_service.generate_sql, 
+        question, 
+        schema_context, 
+        engine_type=engine, 
+        sql_error=sql_error,
+        instructions=instructions,
+        sql_samples=sql_samples
+    )
     return {"generated_sql": sql}
 
 async def execute_sql(state: AgentState) -> dict:
@@ -114,7 +148,7 @@ async def execute_sql(state: AgentState) -> dict:
     datasource_id = state.get("datasource_id")
     generated_sql = state.get("generated_sql", "")
     
-    if not generated_sql:
+    if not generated_sql:   
         return {"sql_error": "No SQL generated.", "sql_retries": state.get("sql_retries", 0) + 1}
         
     result = await sql_service.execute_sql(datasource_id, generated_sql)

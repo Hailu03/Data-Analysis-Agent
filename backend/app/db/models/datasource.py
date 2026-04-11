@@ -27,6 +27,8 @@ class DataSource(Base):
     extra_params: Mapped[dict] = mapped_column(JSON, nullable=True)  # New: extra config
     ssl: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="connected")
+    instructions: Mapped[str] = mapped_column(String, nullable=True)
+    sql_samples: Mapped[list] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

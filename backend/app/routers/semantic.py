@@ -87,13 +87,9 @@ async def update_table(
     await db.commit()
     await db.refresh(tbl)
     
+    from app.tasks.semantic import index_table_task
     if body.description is not None:
-        from app.db.database import AsyncSessionLocal
-        from app.services.rag_indexer import index_columns_for_table
-        async def _async_index():
-            async with AsyncSessionLocal() as session:
-                await index_columns_for_table(session, tbl.datasource_id, tbl.id)
-        background_tasks.add_task(_async_index)
+        index_table_task.delay(tbl.datasource_id, tbl.id)
 
     return TableRead.model_validate(tbl)
 
@@ -103,7 +99,6 @@ async def update_table(
 async def update_column(
     column_id: str,
     body: ColumnUpdate,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -116,19 +111,14 @@ async def update_column(
     await db.commit()
     await db.refresh(col)
 
-    from app.db.database import AsyncSessionLocal
-    from app.services.rag_indexer import index_columns_for_table
-    async def _async_index():
-        async with AsyncSessionLocal() as session:
-            # We need to fetch table to get datasource_id, or just look it up inside index_table if we modify index_table signature.
-            # But col.table_id is known. Wait, index_table needs datasource_id. 
-            pass # We'll do a quick fetch
-            stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == col.table_id)
-            res = await session.execute(stmt)
-            ds_id = res.scalar_one_or_none()
-            if ds_id:
-                await index_columns_for_table(session, ds_id, col.table_id)
-    background_tasks.add_task(_async_index)
+    from app.tasks.semantic import index_table_task
+    # We need to fetch table to get datasource_id
+    stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == col.table_id)
+    res = await db.execute(stmt)
+    ds_id = res.scalar_one_or_none()
+    
+    if ds_id:
+        index_table_task.delay(ds_id, col.table_id)
 
     return ColumnRead.model_validate(col)
 
@@ -137,7 +127,6 @@ async def update_column(
 @router.post("/relationships", response_model=RelationshipRead, status_code=status.HTTP_201_CREATED)
 async def create_relationship(
     body: RelationshipCreate,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -153,16 +142,12 @@ async def create_relationship(
     await db.commit()
     await db.refresh(rel)
 
-    from app.db.database import AsyncSessionLocal
-    from app.services.rag_indexer import index_columns_for_table
-    async def _async_index():
-        async with AsyncSessionLocal() as session:
-            stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == body.from_table_id)
-            res = await session.execute(stmt)
-            ds_id = res.scalar_one_or_none()
-            if ds_id:
-                await index_columns_for_table(session, ds_id, body.from_table_id)
-    background_tasks.add_task(_async_index)
+    from app.tasks.semantic import index_table_task
+    stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == body.from_table_id)
+    res = await db.execute(stmt)
+    ds_id = res.scalar_one_or_none()
+    if ds_id:
+        index_table_task.delay(ds_id, body.from_table_id)
 
     return RelationshipRead.model_validate(rel)
 
@@ -172,7 +157,6 @@ async def create_relationship(
 async def update_relationship(
     rel_id: str,
     body: RelationshipUpdate,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -190,16 +174,12 @@ async def update_relationship(
     await db.refresh(rel)
 
     # Re-index for RAG context
-    from app.db.database import AsyncSessionLocal
-    from app.services.rag_indexer import index_columns_for_table
-    async def _async_index():
-        async with AsyncSessionLocal() as session:
-            stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == rel.from_table_id)
-            res = await session.execute(stmt)
-            ds_id = res.scalar_one_or_none()
-            if ds_id:
-                await index_columns_for_table(session, ds_id, rel.from_table_id)
-    background_tasks.add_task(_async_index)
+    from app.tasks.semantic import index_table_task
+    stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == rel.from_table_id)
+    res = await db.execute(stmt)
+    ds_id = res.scalar_one_or_none()
+    if ds_id:
+        index_table_task.delay(ds_id, rel.from_table_id)
 
     return RelationshipRead.model_validate(rel)
 
@@ -208,7 +188,6 @@ async def update_relationship(
 @router.delete("/relationships/{rel_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_relationship(
     rel_id: str,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -220,16 +199,12 @@ async def delete_relationship(
     await db.delete(rel)
     await db.commit()
 
-    from app.db.database import AsyncSessionLocal
-    from app.services.rag_indexer import index_columns_for_table
-    async def _async_index():
-        async with AsyncSessionLocal() as session:
-            stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == from_table_id)
-            res = await session.execute(stmt)
-            ds_id = res.scalar_one_or_none()
-            if ds_id:
-                await index_columns_for_table(session, ds_id, from_table_id)
-    background_tasks.add_task(_async_index)
+    from app.tasks.semantic import index_table_task
+    stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == from_table_id)
+    res = await db.execute(stmt)
+    ds_id = res.scalar_one_or_none()
+    if ds_id:
+        index_table_task.delay(ds_id, from_table_id)
 
 
 # ── Table Data Preview ────────────────────────────────────────────────────────

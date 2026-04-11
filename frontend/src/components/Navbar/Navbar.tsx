@@ -83,6 +83,12 @@ export default function Navbar({ activePage, onPageChange, selectedDs, onExit }:
                         >
                             Biểu đồ
                         </button>
+                        <button
+                            className={`${styles.tab} ${activePage === 'advanced' ? styles.active : ''}`}
+                            onClick={() => onPageChange('advanced')}
+                        >
+                            Cài đặt
+                        </button>
                     </div>
                 )}
             </div>

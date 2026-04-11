@@ -1,6 +1,12 @@
 import logging
-from typing import AsyncIterator, Literal, Any
+import os
+from typing import AsyncIterator, Literal, Any, Optional
 from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg_pool import AsyncConnectionPool
+from langchain_core.globals import set_llm_cache
+from langchain_community.cache import RedisCache
+from app.core.redis import redis_raw_client
 
 from app.agent.state import AgentState
 from app.agent.nodes import (
@@ -12,8 +18,21 @@ from app.agent.nodes import (
     handle_general, 
     identify_tables
 )
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+db_url = settings.database_url.replace("+asyncpg", "")
+
+# Connection pool for PostgresSaver
+connection_params = {
+    "conninfo": db_url,
+    "max_size": 10,
+    "kwargs": {"autocommit": True}
+}
+
+# Redis for LLM Cache - Temporarily disabled due to serialization issues with LiteLLM/LangChain
+# set_llm_cache(RedisCache(redis_raw_client, ttl=3600)) 
 
 # Define edge routing logic
 def route_after_sql(state: AgentState) -> Literal["generate_sql", "analyze_and_visualize"]:
@@ -76,10 +95,19 @@ builder.add_conditional_edges(
 
 builder.add_edge("analyze_and_visualize", END)
 
-# Compile graph
-agent_graph = builder.compile()
+# Status messages
+STEP_MAPPING = {
+    "classify_intent": "Đang phân loại câu hỏi...",
+    "handle_general": "Đang tạo câu trả lời...",
+    "identify_tables": "Đang xác định bảng liên quan...",
+    "retrieve_schema": "Đang nạp schema phù hợp...",
+    "generate_sql": "Đang tạo câu SQL...",
+    "execute_sql": "Đang thực thi truy vấn...",
+    "analyze_and_visualize": "Đang phân tích kết quả..."
+}
 
-# Mapping node names to user-friendly status messages
+from app.core.db_pool import pool_manager
+
 STEP_MAPPING = {
     "classify_intent": "Đang phân loại câu hỏi...",
     "handle_general": "Đang tạo câu trả lời...",
@@ -93,8 +121,15 @@ STEP_MAPPING = {
 async def run_agent_stream(
     datasource_id: str,
     question: str,
+    conversation_id: Optional[str] = None
 ) -> AsyncIterator[dict]:
-    """Run the agent using native LangGraph astream_events (v2) for granular updates."""
+    """Run the agent with streaming events and persistence using shared pool."""
+    
+    checkpointer = pool_manager.get_checkpointer()
+    agent_graph = builder.compile(checkpointer=checkpointer)
+    
+    config = {"configurable": {"thread_id": conversation_id or "default"}}
+    
     initial_state = {
         "datasource_id": datasource_id,
         "question": question,
@@ -111,33 +146,24 @@ async def run_agent_stream(
 
     current_state = dict(initial_state)
 
-    # Use astream_events version 2
-    async for event in agent_graph.astream_events(initial_state, version="v2"):
+    async for event in agent_graph.astream_events(initial_state, config=config, version="v2"):
         event_type = event["event"]
         name = event["name"]
         
-        # 1. Handle Node/Chain status updates
         if event_type == "on_chain_start":
-            # If it's one of our graph nodes
             if name in STEP_MAPPING:
                 yield {"type": "status", "step": name, "message": STEP_MAPPING[name]}
         
-        # 2. Handle Token streaming (specifically from the final analysis model call)
         elif event_type == "on_chat_model_stream":
-            # Identify the specific call from AnalystService we named 'final_analyst'
             if event.get("metadata", {}).get("langchain_run_name") == "final_analyst" or name == "ChatLiteLLM":
-                # Only stream tokens if they exist (LiteLLM sometimes emits empty initial chunks)
                 chunk = event["data"].get("chunk")
                 if chunk and hasattr(chunk, "content") and chunk.content:
-                    # In some LiteLLM versions content is a list
                     content = chunk.content
                     if isinstance(content, list):
                         content = "".join([c.get("text", "") for c in content if isinstance(c, dict)])
                     yield {"type": "token", "content": content}
 
-        # 3. Handle Node output updates to keep track of state
         elif event_type == "on_chain_end":
-            # If it's a node finishing, it will have the 'output'
             if name in (
                 "classify_intent", "identify_tables", "retrieve_schema", 
                 "generate_sql", "execute_sql", "analyze_and_visualize", "handle_general"
@@ -146,8 +172,6 @@ async def run_agent_stream(
                 if output and isinstance(output, dict):
                     current_state.update(output)
             
-            # If the WHOLE graph finished, yield the FINAL package
-            # LangGraph's main chain usually has the name 'LangGraph' or similar
             if name == "LangGraph" or name == "agent_graph":
                 yield {
                     "type": "final",
@@ -157,14 +181,25 @@ async def run_agent_stream(
                     "chart_config": current_state.get("chart_config")
                 }
 
-async def run_agent(datasource_id: str, question: str) -> dict:
-    """Entry point to run the agent synchronously."""
+async def run_agent(
+    datasource_id: str, 
+    question: str, 
+    conversation_id: Optional[str] = None
+) -> dict:
+    """Entry point to run the agent synchronously with shared persistence pool."""
+    
+    checkpointer = pool_manager.get_checkpointer()
+    agent_graph = builder.compile(checkpointer=checkpointer)
+    
     state = {
         "datasource_id": datasource_id,
         "question": question,
         "sql_retries": 0
     }
-    final_state = await agent_graph.ainvoke(state)
+    
+    config = {"configurable": {"thread_id": conversation_id or "default"}}
+    final_state = await agent_graph.ainvoke(state, config=config)
+    
     return {
         "final_answer": final_state.get("final_answer"),
         "generated_sql": final_state.get("generated_sql"),

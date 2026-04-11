@@ -23,6 +23,10 @@ function mapToSaved(ds: DataSourceRead): SavedConnection {
         schema: ds.schema_name,
         username: ds.username,
         status: ds.status as SavedConnection['status'],
+        extra_params: ds.extra_params,
+        ssl: ds.ssl,
+        instructions: ds.instructions,
+        sql_samples: ds.sql_samples,
         createdAt: ds.created_at.slice(0, 10),
     };
 }

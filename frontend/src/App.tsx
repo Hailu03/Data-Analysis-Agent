@@ -10,6 +10,7 @@ import LoginPage from './pages/LoginPage/LoginPage';
 import RegisterPage from './pages/RegisterPage/RegisterPage';
 import SettingsPage from './pages/SettingsPage/SettingsPage';
 import ChartsPage from './pages/ChartsPage/ChartsPage';
+import AdvancedSettingsPage from './pages/AdvancedSettingsPage/AdvancedSettingsPage';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { WorkspaceContext } from './contexts/WorkspaceContext';
 import LandingPage from './pages/LandingPage/LandingPage';
@@ -31,6 +32,7 @@ const PAGE_MAP: Record<string, (ds: SavedConnection | null, onSelectDs?: any) =>
   chat: () => <ChatPage />, // Wait, ChatPage might not take datasource_id as prop but use it from context or we need to pass it.
   semantic: () => <SemanticLayerPage />, 
   charts: () => <ChartsPage />,
+  advanced: () => <AdvancedSettingsPage />,
   history: () => <ComingSoon name="Lịch sử truy vấn" />,
   account: () => <ComingSoon name="Tài khoản" />,
   settings: () => <SettingsPage />,

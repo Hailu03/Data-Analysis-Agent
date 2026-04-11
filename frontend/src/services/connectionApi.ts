@@ -32,6 +32,8 @@ export interface ConnectionTestRequest {
     plain_password: string;
     extra_params?: Record<string, any> | null;
     ssl: boolean;
+    instructions?: string;
+    sql_samples?: { question: string; sql: string }[];
 }
 export interface ConnectionTestResult { success: boolean; latency_ms?: number; error?: string; }
 export interface DataSourceRead {
@@ -39,7 +41,10 @@ export interface DataSourceRead {
     database: string | null; schema_name: string | null; username: string | null; 
     extra_params?: Record<string, any> | null;
     ssl: boolean;
-    status: string; created_at: string;
+    status: string; 
+    instructions?: string;
+    sql_samples?: { question: string; sql: string }[];
+    created_at: string;
 }
 
 export const connectionApi = {

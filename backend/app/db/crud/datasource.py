@@ -39,11 +39,15 @@ class DataSourceCreate(BaseModel):
     plain_password: str
     extra_params: dict | None = None
     ssl: bool = False
+    instructions: str | None = None
+    sql_samples: list[dict] | None = None
 
 
 class DataSourceUpdate(BaseModel):
     name: str | None = None
     status: str | None = None
+    instructions: str | None = None
+    sql_samples: list[dict] | None = None
 
 
 # ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -60,6 +64,8 @@ class DataSourceCRUD(CRUDBase[DataSource, DataSourceCreate, DataSourceUpdate]):
             encrypted_password=encrypt_password(obj_in.plain_password),
             extra_params=obj_in.extra_params,
             ssl=obj_in.ssl,
+            instructions=obj_in.instructions,
+            sql_samples=obj_in.sql_samples,
         )
         db.add(ds)
         await db.commit()

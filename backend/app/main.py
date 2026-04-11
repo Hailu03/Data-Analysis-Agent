@@ -16,11 +16,21 @@ from app.routers import dashboard
 from app.routers import workspace
 
 
+from app.core.db_pool import pool_manager
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logging()
     await init_db()
+    
+    # Initialize global checkpointer pool
+    await pool_manager.open()
+    await pool_manager.get_checkpointer().setup()
+    
     yield
+    
+    # Clean up pool
+    await pool_manager.close()
 
 
 app = FastAPI(

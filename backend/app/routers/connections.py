@@ -121,9 +121,12 @@ async def update_connection(
     ds.username = body.username
     ds.extra_params = body.extra_params
     ds.ssl = body.ssl
+    ds.instructions = body.instructions
+    ds.sql_samples = body.sql_samples
     
-    from app.db.crud.datasource import encrypt_password
-    ds.encrypted_password = encrypt_password(body.plain_password)
+    if body.plain_password:
+        from app.db.crud.datasource import encrypt_password
+        ds.encrypted_password = encrypt_password(body.plain_password)
     
     await db.commit()
     await db.refresh(ds)
@@ -356,14 +359,10 @@ async def introspect_schema(
 
     await db.commit()
 
-    # Trigger async background task to re-index all semantic documents for RAG
-    from app.db.database import AsyncSessionLocal
-    from app.services.rag_indexer import index_datasource
+    await db.commit()
 
-    async def _async_index():
-        async with AsyncSessionLocal() as session:
-            await index_datasource(session, ds_id)
-            
-    background_tasks.add_task(_async_index)
+    # Trigger async background task to re-index all semantic documents for RAG
+    from app.tasks.semantic import index_datasource_task
+    index_datasource_task.delay(ds_id)
 
     return SchemaResponse(datasource_id=ds_id, tables=tables_out, relationships=rels_out)

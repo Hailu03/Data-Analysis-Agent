@@ -12,7 +12,7 @@ class SQLService:
     def __init__(self, provider: BaseLLMProvider = None):
         self.provider = provider or LLMFactory.get_provider()
 
-    async def generate_sql(self, question: str, schema_context: str, engine_type: str = "DuckDB", sql_error: str = None) -> str:
+    async def generate_sql(self, question: str, schema_context: str, engine_type: str = "DuckDB", sql_error: str = None, instructions: str = None, sql_samples: list[dict] = None) -> str:
         dialect = "DAX" if engine_type.lower() == "powerbi" else engine_type
         
         prompt = f"""
@@ -20,7 +20,15 @@ class SQLService:
         You are given a database schema context and a user question.
         Your task is to write a purely valid {dialect} query to answer the question.
         """
+
+        if instructions:
+            prompt += f"\n[ADDITIONAL INSTRUCTIONS]\n{instructions}\n"
         
+        if sql_samples:
+            prompt += "\n[FEW-SHOT EXAMPLES]\n"
+            for sample in sql_samples:
+                prompt += f"Question: {sample.get('question')}\n{dialect}: {sample.get('sql')}\n\n"
+
         if dialect == "DAX":
             prompt += """
             IMPORTANT for DAX:
