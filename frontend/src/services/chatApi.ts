@@ -16,6 +16,7 @@ export interface ChartConfig {
 export interface ChatResponse {
     conversation_id: string;
     final_answer: string;
+    reasoning_content?: string;
     generated_sql: string;
     chart_config: ChartConfig | null;
     sql_results: Record<string, any>[];

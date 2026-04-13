@@ -16,13 +16,14 @@
     - **Remote DBs:** PostgreSQL, MySQL, and SQLite.
     - **Local Files:** High-speed processing of CSV, Excel (`.xlsx`, `.xls`), and Parquet.
     - **Cloud Integration:** Syncing and caching Google Sheets for immediate analysis.
+- **🧠 AI Reasoning (Thinking):** Captures and displays the AI's internal logic, decision-making, and SQL planning in real-time. Supports specialized **Reasoning Models** (e.g., Gemma 4, Gemini Thinking) with high-fidelity output.
+- **🌊 Categorized Streaming:** Token-by-token streaming for both reasoning and answers, categorized by logical phases (Intent Analysis, SQL Generation, Result Interpretation) for maximum transparency.
 - **🗣️ Hybrid Text-to-SQL:** Ask questions that seamlessly join data between your production PostgreSQL and uploaded local files.
-- **📁 Workspace File Management:** Dedicated sandbox for uploading, managing, and versioning analytical data files.
 - **🧠 Advanced Semantic Layer:** Define business metrics, human-readable descriptions, and complex relationships (One-to-One, Many-to-One) to guide the AI.
 - **🔍 RAG-Powered Context:** Uses `pgvector` with Gemini embeddings (3072 dimensions) to retrieve relevant schema context for high-accuracy SQL generation.
 - **📊 Interactive Visualizations:** Dynamic charting (Bar, Line, Area, etc.) using Recharts based on real-time data.
 - **🧪 Expert SQL Tools:** Preview, validate, and manually edit generated SQL before execution.
-- **🌊 Real-time Streaming:** Token-by-token AI response streaming for an engaging and responsive UI.
+- **💾 Persistent Logic:** All AI reasoning steps are stored in the database, allowing you to review the "why" behind any past answer at any time.
 
 ---
 
@@ -91,11 +92,12 @@ docker-compose up --build
 
 DataAgent uses a tiered architecture to ensure scalability and reliability:
 
-1.  **Chat UI:** Modern React interface for user interaction.
-2.  **FastAPI Gateway:** Handles API requests, authentication, and workspace management. Stores metadata in PostgreSQL.
-3.  **LangGraph Agent:** Orchestrates the flow between understanding intent, retrieving semantic metadata (RAG), and generating SQL.
+1.  **Chat UI:** Modern React interface for user interaction with deep integration for **AI Reasoning** toggles and real-time status tracking.
+2.  **FastAPI Gateway:** Handles API requests, authentication, and workspace management. Stores metadata and **Persistent Reasoning Logs** in PostgreSQL.
+3.  **LangGraph Agent:** Orchestrates the flow between understanding intent, retrieving semantic metadata (RAG), generating SQL, and analyzing results while streaming thoughts.
 4.  **DuckDB Execution Layer:** The "Engine Room" that attaches various data sources (Remote DBs & Local Files) on-the-fly to execute federated queries.
-5.  **Semantic Layer:** A dedicated database schema that stores mappings between business terms and technical table/column names.
+5.  **Semantic Layer:** A dedicated database schema mapping business terms to technical structures.
+6.  **Reasoning Storage:** Dedicated database column to store full AI logic chains for historical retrieval and error analysis.
 
 <p align="center">
   <img src="docs/images/Screenshot%202026-04-10%20110557.png" />
