@@ -64,6 +64,7 @@ async def _persist_turn(
         conversation_id=conversation_id,
         role="assistant",
         content=result.get("final_answer", ""),
+        reasoning_content=result.get("reasoning_content"),
         generated_sql=result.get("generated_sql", ""),
         sql_results=result.get("sql_results", []),
         chart_config=result.get("chart_config"),
@@ -86,6 +87,7 @@ async def chat_with_data(
         return ChatResponse(
             conversation_id=conversation_id,
             final_answer=result.get("final_answer", ""),
+            reasoning_content=result.get("reasoning_content", ""),
             generated_sql=result.get("generated_sql", ""),
             chart_config=result.get("chart_config"),
             sql_results=result.get("sql_results", [])
@@ -160,6 +162,10 @@ async def chat_with_data_stream(
                         yield _sse_event("token", {
                             "content": item.get("content", ""),
                         })
+                    elif item.get("type") == "thought":
+                        yield _sse_event("thought", {
+                            "content": item.get("content", ""),
+                        })
                     elif item.get("type") == "final":
                         final_result = item
                 except asyncio.TimeoutError:
@@ -175,6 +181,7 @@ async def chat_with_data_stream(
             yield _sse_event("final", {
                 "conversation_id": conversation_id,
                 "final_answer": final_result.get("final_answer", ""),
+                "reasoning_content": final_result.get("reasoning_content", ""),
                 "generated_sql": final_result.get("generated_sql", ""),
                 "sql_results": final_result.get("sql_results", []),
                 "chart_config": final_result.get("chart_config"),

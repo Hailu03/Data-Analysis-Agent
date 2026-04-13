@@ -29,9 +29,12 @@ Determine the intent of the following user message. Output ONLY one of these exa
 User message: {question}'''
         
         try:
-            # We don't use call_llm_with_retry here because the provider might handle it or we can wrap it
-            res = await self.provider.ainvoke(prompt, config={"run_name": "intent_classifier"})
-            intent = res.strip().lower()
+            # Using astream to catch reasoning tokens in real-time
+            full_response = ""
+            async for chunk in self.provider.astream(prompt, config={"run_name": "intent_classifier"}):
+                full_response += chunk
+            
+            intent = full_response.strip().lower()
             if "data_query" in intent:
                 return "data_query"
             elif "general" in intent:

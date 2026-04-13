@@ -29,6 +29,7 @@ export interface ChatStreamStatus {
 export interface ChatStreamCallbacks {
     onStatus?: (status: ChatStreamStatus) => void | Promise<void>;
     onToken?: (chunk: { content: string }) => void | Promise<void>;
+    onThought?: (chunk: { content: string }) => void | Promise<void>;
     onFinal?: (response: ChatResponse) => void | Promise<void>;
     onError?: (message: string) => void | Promise<void>;
 }
@@ -36,8 +37,9 @@ export interface ChatStreamCallbacks {
 export interface ChatMessageRead {
     id: string;
     conversation_id: string;
-    role: string;
+    role: 'user' | 'assistant';
     content: string;
+    reasoning_content?: string;
     generated_sql?: string;
     sql_results?: Record<string, any>[];
     chart_config?: ChartConfig;
@@ -123,6 +125,11 @@ export const chatApi = {
 
             if (eventName === 'token') {
                 await callbacks.onToken?.(payload);
+                return;
+            }
+
+            if (eventName === 'thought') {
+                await callbacks.onThought?.(payload);
                 return;
             }
 

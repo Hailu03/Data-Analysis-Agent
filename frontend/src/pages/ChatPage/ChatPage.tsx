@@ -10,7 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { chatApi, type ChartConfig, type ConversationRead, type ChatMessageRead } from '../../services/chatApi';
 import { dashboardApi } from '../../services/dashboardApi';
-import { Send, Bot, User, Code, Database, Loader2, Plus, MessageSquare, PanelLeft, Copy, Check, LayoutDashboard, Trash2 } from 'lucide-react';
+import { Send, Bot, User, Code, Database, Loader2, Plus, MessageSquare, PanelLeft, Copy, Check, LayoutDashboard, Trash2, ChevronDown } from 'lucide-react';
 import styles from './ChatPage.module.css';
 
 
@@ -58,6 +58,10 @@ export default function ChatPage() {
     const [loading, setLoading] = useState(false);
     const [streamStatus, setStreamStatus] = useState('');
     const [streamAnswer, setStreamAnswer] = useState('');
+    const [streamThought, setStreamThought] = useState('');
+    const [isThoughtExpanded, setIsThoughtExpanded] = useState(true);
+    const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
+
 
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
@@ -115,9 +119,9 @@ export default function ChatPage() {
     }, [activeConvId, getValidToken]);
 
     useEffect(() => {
-        // Scroll to bottom on new message
+        // Scroll to bottom on new message or during streaming
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages]);
+    }, [messages, streamAnswer, streamThought]);
 
     const handleNewChat = () => {
         setActiveConvId(null);
@@ -166,6 +170,9 @@ export default function ChatPage() {
         const currentInput = input;
         setInput('');
         setLoading(true);
+        setStreamAnswer('');
+        setStreamThought('');
+        setStreamStatus('Đang khởi tạo...');
         isStreamingRef.current = true;
 
         try {
@@ -179,7 +186,8 @@ export default function ChatPage() {
             await chatApi.streamMessage(payload, token, {
                 onStatus: async (data: any) => {
                     setStreamStatus(data.message || 'Đang xử lý...');
-                    setStreamAnswer('');
+                    // Chỉ mở rộng phần suy nghĩ khi bắt đầu
+                    setIsThoughtExpanded(true);
                     
                     // Nếu là chat mới và có ID trả về sớm từ backend
                     if (!activeConvId && data.conversation_id) {
@@ -195,6 +203,11 @@ export default function ChatPage() {
                 onToken: (data) => {
                     if (data.content) {
                         setStreamAnswer(prev => prev + data.content);
+                    }
+                },
+                onThought: (data) => {
+                    if (data.content) {
+                        setStreamThought(prev => prev + data.content);
                     }
                 },
                 onFinal: async (res) => {
@@ -214,6 +227,7 @@ export default function ChatPage() {
                         conversation_id: res.conversation_id || activeConvId || '',
                         role: 'assistant',
                         content: res.final_answer,
+                        reasoning_content: res.reasoning_content,
                         generated_sql: res.generated_sql,
                         sql_results: res.sql_results,
                         chart_config: res.chart_config as any,
@@ -222,6 +236,7 @@ export default function ChatPage() {
                     setMessages(prev => [...prev, assistMsg]);
                     setStreamStatus('');
                     setStreamAnswer('');
+                    setStreamThought('');
                 },
                 onError: (message) => {
                     throw new Error(message);
@@ -241,6 +256,7 @@ export default function ChatPage() {
             isStreamingRef.current = false;
             setStreamStatus('');
             setStreamAnswer('');
+            setStreamThought('');
         }
     };
 
@@ -380,6 +396,10 @@ export default function ChatPage() {
                             <Database size={16} className={styles.dsIcon} />
                             <span className={styles.dsName}>{workspaceDs?.name ?? 'Chưa chọn datasource'}</span>
                         </div>
+                        <div className={styles.modelIndicator}>
+                            <Bot size={14} />
+                            <span>Reasoning Model</span>
+                        </div>
                     </div>
                 </div>
 
@@ -400,9 +420,32 @@ export default function ChatPage() {
                                     <div className={`${styles.messageBubble} ${msg.role === 'user' ? styles.userBubble : styles.assistantBubble}`}>
                                         <div className={styles.content}>
                                             {msg.role === 'assistant' ? (
-                                                <div className={styles.markdown}>
-                                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                                                </div>
+                                                <>
+                                                    {msg.reasoning_content && (
+                                                        <div className={styles.thoughtSection}>
+                                                            <button 
+                                                                className={styles.thoughtToggle} 
+                                                                onClick={() => setExpandedThoughts(prev => ({...prev, [msg.id]: !prev[msg.id]}))}
+                                                            >
+                                                                <span className={styles.thoughtToggleText}>
+                                                                    <Bot size={14} />
+                                                                    {expandedThoughts[msg.id] ? 'Ẩn phần suy nghĩ' : 'Xem phần suy nghĩ'}
+                                                                </span>
+                                                                <div className={`${styles.thoughtChevron} ${expandedThoughts[msg.id] ? styles.chevronUp : ''}`}>
+                                                                    <ChevronDown size={14} />
+                                                                </div>
+                                                            </button>
+                                                            {expandedThoughts[msg.id] && (
+                                                                <div className={styles.thoughtContent}>
+                                                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.reasoning_content}</ReactMarkdown>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                    <div className={styles.markdown}>
+                                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                                                    </div>
+                                                </>
                                             ) : (
                                                 msg.content
                                             )}
@@ -460,9 +503,37 @@ export default function ChatPage() {
                                 <div className={`${styles.messageWrapper} ${styles.assistantRow}`}>
                                     <div className={styles.avatar}><Bot size={18} /></div>
                                     <div className={`${styles.messageBubble} ${styles.assistantBubble} ${styles.loadingBubble}`}>
-                                        <Loader2 size={18} className={styles.spin} />
-                                        <span>{streamStatus || 'AI đang phân tích dữ liệu...'}</span>
-                                        {streamAnswer && <div className={styles.streamAnswer}>{streamAnswer}</div>}
+                                        <div className={styles.streamingHeader}>
+                                            <Loader2 size={16} className={styles.spin} />
+                                            <span>{streamStatus || 'AI đang phân tích dữ liệu...'}</span>
+                                        </div>
+
+                                        {streamThought && (
+                                            <div className={styles.thoughtSection}>
+                                                <button 
+                                                    className={styles.thoughtToggle} 
+                                                    onClick={() => setIsThoughtExpanded(!isThoughtExpanded)}
+                                                >
+                                                    <span className={styles.thoughtToggleText}>
+                                                        {isThoughtExpanded ? 'Đang suy nghĩ...' : 'Đã xong phần suy nghĩ'}
+                                                    </span>
+                                                    <div className={`${styles.thoughtChevron} ${isThoughtExpanded ? styles.chevronUp : ''}`}>
+                                                        <ChevronDown size={14} />
+                                                    </div>
+                                                </button>
+                                                {isThoughtExpanded && (
+                                                    <div className={styles.thoughtContent}>
+                                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamThought}</ReactMarkdown>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {streamAnswer && (
+                                            <div className={`${styles.markdown} ${styles.streamAnswer}`}>
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamAnswer}</ReactMarkdown>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             )}

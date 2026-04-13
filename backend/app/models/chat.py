@@ -5,6 +5,7 @@ import datetime
 class ChatMessageBase(BaseModel):
     role: str
     content: str
+    reasoning_content: Optional[str] = None
     generated_sql: Optional[str] = None
     sql_results: Optional[List[dict]] = None
     chart_config: Optional[dict] = None
@@ -43,6 +44,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     conversation_id: str
     final_answer: str
-    generated_sql: str
+    reasoning_content: Optional[str] = None
+    generated_sql: Optional[str] = None
     chart_config: Optional[dict] = None
     sql_results: List[dict] = []

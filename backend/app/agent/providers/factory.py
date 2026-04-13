@@ -25,6 +25,7 @@ class GoogleGenerativeAIProvider(BaseLLMProvider):
             model=model_name,
             temperature=temperature,
             google_api_key=settings.google_api_key,
+            streaming=True,
             **kwargs
         )
 

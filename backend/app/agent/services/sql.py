@@ -78,8 +78,11 @@ class SQLService:
             Please fix the query to resolve this error.
             """
             
-        res = await self.provider.ainvoke(prompt, config={"run_name": "sql_generator"})
-        sql = res.strip()
+        full_response = ""
+        async for chunk in self.provider.astream(prompt, config={"run_name": "sql_generator"}):
+            full_response += chunk
+        
+        sql = full_response.strip()
         
         # Clean up markdown if present
         if sql.startswith("```"):

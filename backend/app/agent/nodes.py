@@ -40,8 +40,13 @@ async def handle_general(state: AgentState) -> dict:
         return {"final_answer": "Chào bạn! Mình là DataAgent AI. Nhiệm vụ của mình là giúp bạn truy vấn và phân tích cơ sở dữ liệu. Bạn có câu hỏi nào về dữ liệu cần mình hỗ trợ không?"}
         
     prompt = f"Bạn là DataAgent AI. Hãy trả lời câu hỏi sau một cách tự nhiên và thân thiện: {question}"
-    res = await call_llm_with_retry(provider.ainvoke, prompt)
-    return {"final_answer": res}
+    
+    # Using astream to catch reasoning tokens for non-data queries as well
+    full_response = ""
+    async for chunk in provider.astream(prompt):
+        full_response += chunk
+        
+    return {"final_answer": full_response.strip()}
 
 async def identify_tables(state: AgentState) -> dict:
     """Identify relevant tables using vector search pre-filtering."""
