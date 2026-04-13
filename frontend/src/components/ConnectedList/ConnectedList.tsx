@@ -22,7 +22,7 @@ export default function ConnectedList({ connections, onDelete, onSync, onEdit, o
             </div>
             <div className={styles.list}>
                 {connections.map((conn) => {
-                    const engine = DB_ENGINE_MAP[conn.engine];
+                    const engine = DB_ENGINE_MAP[conn.engine] || DB_ENGINE_MAP['workspace'];
                     return (
                         <div key={conn.id} className={styles.item}>
                             <div className={styles.left}>
@@ -32,7 +32,7 @@ export default function ConnectedList({ connections, onDelete, onSync, onEdit, o
                                 <div className={styles.info}>
                                     <h3 className={styles.name}>{conn.name}</h3>
                                     <p className={styles.meta}>
-                                        {engine.name} {conn.engine !== 'duckdb' && `· ${conn.host}:${conn.port} · ${conn.database}`}
+                                        {engine.name} {conn.engine !== 'workspace' && `· ${conn.host}:${conn.port} · ${conn.database}`}
                                     </p>
                                 </div>
                             </div>
@@ -54,7 +54,7 @@ export default function ConnectedList({ connections, onDelete, onSync, onEdit, o
                                     <button className={styles.iconBtn} onClick={() => onEdit(conn.id)} title="Chỉnh sửa">
                                         <Pencil size={14} />
                                     </button>
-                                    {conn.engine === 'duckdb' && (
+                                    {conn.engine === 'workspace' && (
                                         <button className={`${styles.iconBtn} ${styles.accent}`} onClick={() => onManageFiles(conn.id, conn.name)} title="Quản lý tệp">
                                             <FolderOpen size={14} />
                                         </button>

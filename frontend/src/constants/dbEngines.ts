@@ -1,4 +1,4 @@
-import type { DbEngine, DbEngineInfo } from '../types/datasource';
+import type { DbEngineInfo } from '../types/datasource';
 
 export const DB_ENGINES: DbEngineInfo[] = [
     {
@@ -50,7 +50,7 @@ export const DB_ENGINES: DbEngineInfo[] = [
         color: 'rgba(255,205,51,0.15)',
     },
     {
-        id: 'duckdb',
+        id: 'workspace',
         name: 'Workspace',
         emoji: '📁',
         tag: 'CSV/Excel/GSheet',
@@ -67,6 +67,7 @@ export const DB_ENGINES: DbEngineInfo[] = [
     },
 ];
 
-export const DB_ENGINE_MAP: Record<DbEngine, DbEngineInfo> = Object.fromEntries(
-    DB_ENGINES.map((e) => [e.id, e]),
-) as Record<DbEngine, DbEngineInfo>;
+export const DB_ENGINE_MAP: Record<string, DbEngineInfo> = {
+    ...Object.fromEntries(DB_ENGINES.map((e) => [e.id, e])),
+    duckdb: DB_ENGINES.find(e => e.id === 'workspace')!
+};

@@ -62,13 +62,23 @@ async def test_connection(
             client_id = body.username
             client_secret = body.plain_password
             await PowerBIService.get_access_token(tenant_id, client_id, client_secret)
-            # If we got a token, auth is successful
+        elif body.engine.lower() == "bigquery":
+            from google.cloud import bigquery
+            import json
+            key_info = json.loads(body.plain_password)
+            client = bigquery.Client.from_service_account_info(key_info)
+            client.list_datasets(limit=1)
+        elif body.engine.lower() == "snowflake":
+            import snowflake.connector
+            ctx = snowflake.connector.connect(
+                user=body.username, password=body.plain_password, account=body.host,
+                warehouse=body.extra_params.get("warehouse") if body.extra_params else None,
+                database=body.database, schema=body.schema_name
+            )
+            ctx.close()
         else:
             with DuckDBService.execution_context([ds_dict]) as conn:
-                # Try to query the information_schema to ensure it's actually working
-                # Use the alias we generated in DuckDBService (lowercase name)
-                alias = body.name.replace(" ", "_").lower() or "db"
-                conn.execute(f"SELECT 1")
+                conn.execute("SELECT 1")
             
         latency = round((time.monotonic() - t0) * 1000, 1)
         return ConnectionTestResult(success=True, latency_ms=latency)
@@ -161,7 +171,7 @@ async def introspect_schema(
     ds, plain_pw = result
 
     workspace_files = []
-    if ds.engine == "duckdb":
+    if ds.engine.lower() in ["duckdb", "workspace"]:
         from app.db.crud.workspace_file import workspace_file_crud
         workspace_files = await workspace_file_crud.get_by_datasource(db, ds_id)
     
@@ -233,10 +243,90 @@ async def introspect_schema(
         except Exception as e:
             logger.error(f"Power BI introspection failed: {e}")
             raise HTTPException(status_code=500, detail=str(e))
+    elif ds.engine.lower() == "bigquery":
+        from google.cloud import bigquery
+        import json
+        try:
+            key_info = json.loads(plain_pw)
+            client = bigquery.Client.from_service_account_info(key_info)
+            dataset_id = f"{client.project}.{ds.database}"
+            tables = client.list_tables(dataset_id)
+            
+            for table_item in tables:
+                t_full = client.get_table(table_item.reference)
+                sem_table = SemanticTable(datasource_id=ds_id, name=t_full.table_id, pos_x=x, pos_y=y)
+                db.add(sem_table)
+                await db.flush()
+                table_map[t_full.table_id] = sem_table
+                
+                cols_out = []
+                for field in t_full.schema:
+                    sem_col = SemanticColumn(
+                        table_id=sem_table.id, name=field.name, data_type=field.field_type,
+                        is_primary_key=False, is_nullable=field.is_nullable
+                    )
+                    db.add(sem_col)
+                    await db.flush()
+                    cols_out.append(ColumnRead.model_validate(sem_col))
+                
+                tables_out.append(TableRead(
+                    id=sem_table.id, name=sem_table.name, description=t_full.description or "",
+                    pos_x=sem_table.pos_x, pos_y=sem_table.pos_y, columns=cols_out
+                ))
+                x += 320
+                if x > 1200: x = 50; y += 260
+        except Exception as e:
+            logger.error(f"BigQuery introspection failed: {e}")
+            raise HTTPException(status_code=500, detail=str(e))
+    elif ds.engine.lower() == "snowflake":
+        import snowflake.connector
+        try:
+            ctx = snowflake.connector.connect(
+                user=ds.username, password=plain_pw, account=ds.host,
+                warehouse=ds.extra_params.get("warehouse") if ds.extra_params else None,
+                database=ds.database, schema=ds.schema_name
+            )
+            cursor = ctx.cursor()
+            cursor.execute(f"SHOW TABLES IN SCHEMA {ds.database}.{ds.schema_name}")
+            table_rows = cursor.fetchall()
+            
+            for row in table_rows:
+                tname = row[1] # Table name is usually index 1
+                sem_table = SemanticTable(datasource_id=ds_id, name=tname, pos_x=x, pos_y=y)
+                db.add(sem_table)
+                await db.flush()
+                table_map[tname] = sem_table
+                
+                # Fetch columns for this table
+                cursor.execute(f"SHOW COLUMNS IN TABLE {ds.database}.{ds.schema_name}.{tname}")
+                col_rows = cursor.fetchall()
+                cols_out = []
+                for c_row in col_rows:
+                    # c_row: [table_name, column_name, data_type, is_nullable, ...]
+                    cname = c_row[2]
+                    ctype = c_row[3]
+                    sem_col = SemanticColumn(
+                        table_id=sem_table.id, name=cname, data_type=ctype,
+                        is_primary_key=False, is_nullable=True
+                    )
+                    db.add(sem_col)
+                    await db.flush()
+                    cols_out.append(ColumnRead.model_validate(sem_col))
+                
+                tables_out.append(TableRead(
+                    id=sem_table.id, name=sem_table.name, description="",
+                    pos_x=sem_table.pos_x, pos_y=sem_table.pos_y, columns=cols_out
+                ))
+                x += 320
+                if x > 1200: x = 50; y += 260
+            ctx.close()
+        except Exception as e:
+            logger.error(f"Snowflake introspection failed: {e}")
+            raise HTTPException(status_code=500, detail=str(e))
     else:
-        # DuckDB / SQL Introspection
-        with DuckDBService.execution_context([ds_dict], workspace_files if ds.engine == "duckdb" else None) as conn:
-            if ds.engine != "duckdb":
+        # DuckDB / Workspace Introspection
+        with DuckDBService.execution_context([ds_dict], workspace_files if ds.engine.lower() in ["duckdb", "workspace"] else None) as conn:
+            if ds.engine.lower() not in ["duckdb", "workspace"]:
                 schema_filter = ds.schema_name or "public"
                 table_query = f"SELECT table_name FROM information_schema.tables WHERE table_catalog = '{alias}' AND table_schema = '{schema_filter}'"
                 table_names = [r[0] for r in conn.execute(table_query).fetchall()]
@@ -257,7 +347,7 @@ async def introspect_schema(
                 col_map[sem_table.id] = {}
     
                 # Introspect columns
-                if ds.engine == "duckdb":
+                if ds.engine.lower() in ["duckdb", "workspace"]:
                     col_data = conn.execute(f"PRAGMA table_info(public.\"{tname}\")").fetchall()
                 else:
                     schema_filter = ds.schema_name or "public"

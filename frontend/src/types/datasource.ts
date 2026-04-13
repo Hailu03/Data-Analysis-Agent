@@ -5,7 +5,7 @@ export type DbEngine =
     | 'sqlserver'
     | 'snowflake'
     | 'clickhouse'
-    | 'duckdb'
+    | 'workspace'
     | 'powerbi';
 
 export interface DbEngineInfo {

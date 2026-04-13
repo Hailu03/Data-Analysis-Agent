@@ -113,8 +113,13 @@
 
 .topSection {
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 24px;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  background: rgba(30, 41, 59, 0.4);
+  padding: 16px 24px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  margin-bottom: 8px;
 }
 
 .field {
@@ -149,8 +154,14 @@
 .field select:focus,
 .field textarea:focus {
   border-color: #7C3AED;
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(30, 41, 59, 0.9);
   box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.15);
+}
+
+.mainInput {
+  background: rgba(30, 41, 59, 0.8) !important;
+  border: 1px solid rgba(124, 58, 237, 0.3) !important;
+  font-weight: 500;
 }
 
 /* ── Builder Layout ────────────────────────────────────────── */
@@ -360,15 +371,16 @@
 }
 
 .addItemBox {
-  background: rgba(17, 24, 39, 0.4);
-  border: 1px solid rgba(30, 41, 59, 0.5);
+  background: rgba(17, 24, 39, 0.6);
+  border: 1px solid rgba(124, 58, 237, 0.2);
   border-radius: 16px;
-  padding: 28px 32px;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
   position: relative;
   overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
 }
 
 .addItemBox::before {

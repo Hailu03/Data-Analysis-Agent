@@ -88,24 +88,40 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
         setTesting(false);
     };
 
-    const isDuckDB = selectedEngine === 'duckdb';
+    const isWorkspace = selectedEngine === 'workspace';
     const isPowerBI = selectedEngine === 'powerbi';
+    const isBigQuery = selectedEngine === 'bigquery';
+    const isSnowflake = selectedEngine === 'snowflake';
     
-    const canTest = !isDuckDB && form.host && form.database && form.username && form.password && selectedEngine;
-    const canSave = (isDuckDB || isPowerBI) ? (form.name.length > 2) : testResult?.success;
+    const canTest = !isWorkspace && (isBigQuery ? form.password : (form.host && form.database && form.username && form.password)) && selectedEngine;
+    const canSave = (isWorkspace || isPowerBI) ? (form.name.length > 2) : testResult?.success;
 
     const handleSave = () => {
-        if (!selectedEngine || (!isDuckDB && !testResult?.success) || (isDuckDB && form.name.length <= 2)) return;
+        if (!selectedEngine || (!isWorkspace && !testResult?.success) || (isWorkspace && form.name.length <= 2)) return;
 
-        // For DuckDB, we don't need host/port/etc. but we pass defaults to satisfy type
-        const finalConfig = isDuckDB ? {
-            ...DEFAULT_FORM,
-            name: form.name,
-            engine: selectedEngine,
-            host: 'local',
-            database: 'workspace.duckdb',
-            username: 'admin',
-        } as ConnectionConfig : { ...form, engine: selectedEngine };
+        // Specific overrides for specialized engines
+        let finalConfig: ConnectionConfig;
+        
+        if (isWorkspace) {
+            finalConfig = {
+                ...DEFAULT_FORM,
+                name: form.name,
+                engine: selectedEngine,
+                host: 'local',
+                database: 'workspace.duckdb',
+                username: 'admin',
+            } as ConnectionConfig;
+        } else if (isBigQuery) {
+            finalConfig = { 
+                ...form, 
+                engine: selectedEngine,
+                host: 'bigquery.googleapis.com',
+                username: 'service_account',
+                port: 443 
+            };
+        } else {
+            finalConfig = { ...form, engine: selectedEngine };
+        }
 
         onSave(finalConfig);
         onClose();
@@ -149,13 +165,13 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
                         <input
                             ref={firstInputRef}
                             type="text"
-                            placeholder={isDuckDB ? "Ví dụ: Dự án Phân tích Sales" : "Ví dụ: DW_Financial_Production"}
+                            placeholder={isWorkspace ? "Ví dụ: Dự án Phân tích Sales" : "Ví dụ: DW_Financial_Production"}
                             value={form.name}
                             onChange={(e) => handleField('name', e.target.value)}
                         />
                     </div>
 
-                    {isDuckDB ? (
+                    {isWorkspace ? (
                         <div className={styles.infoBox}>
                             <Zap size={20} style={{ color: 'var(--brand-primary)' }} />
                             <div>
@@ -222,6 +238,120 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
                                     value={form.database}
                                     onChange={(e) => handleField('database', e.target.value)}
                                 />
+                            </div>
+                        </>
+                    ) : isBigQuery ? (
+                        <>
+                            <div className={styles.infoBox} style={{ background: 'rgba(251,188,5,0.05)', borderColor: 'rgba(251,188,5,0.2)' }}>
+                                <Zap size={20} style={{ color: '#FBBC05' }} />
+                                <div>
+                                    <h4 style={{ margin: '0 0 4px 0', fontSize: 14 }}>Google BigQuery</h4>
+                                    Dán toàn bộ nội dung file JSON của Service Account vào ô bên dưới.
+                                </div>
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Dataset ID <span className={styles.req}>*</span></label>
+                                <input
+                                    type="text"
+                                    placeholder="Ví dụ: my_dataset_name"
+                                    value={form.database}
+                                    onChange={(e) => handleField('database', e.target.value)}
+                                />
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Service Account JSON Key <span className={styles.req}>*</span></label>
+                                <textarea
+                                    className={styles.jsonArea}
+                                    placeholder='{ "type": "service_account", ... }'
+                                    value={form.password}
+                                    onChange={(e) => handleField('password', e.target.value)}
+                                    rows={8}
+                                />
+                            </div>
+                        </>
+                    ) : isSnowflake ? (
+                        <>
+                            <div className={styles.infoBox} style={{ background: 'rgba(41,197,254,0.05)', borderColor: 'rgba(41,197,254,0.2)' }}>
+                                <Zap size={20} style={{ color: '#29C5FE' }} />
+                                <div>
+                                    <h4 style={{ margin: '0 0 4px 0', fontSize: 14 }}>Snowflake Computing</h4>
+                                    Nhập Account ID (ví dụ: xy12345.southeast-asia.azure).
+                                </div>
+                            </div>
+
+                            <div className={styles.formGroup}>
+                                <label>Account ID <span className={styles.req}>*</span></label>
+                                <input
+                                    type="text"
+                                    placeholder="xy12345.region.cloud"
+                                    value={form.host}
+                                    onChange={(e) => handleField('host', e.target.value)}
+                                />
+                            </div>
+
+                            <div className={styles.row}>
+                                <div className={styles.formGroup}>
+                                    <label>Warehouse <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="COMPUTE_WH"
+                                        value={form.extra_params?.warehouse || ''}
+                                        onChange={(e) => handleField('extra_params', { ...form.extra_params, warehouse: e.target.value })}
+                                    />
+                                </div>
+                                <div className={styles.formGroup}>
+                                    <label>Role <span className={styles.optional}>(tùy chọn)</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="ACCOUNTADMIN"
+                                        value={form.extra_params?.role || ''}
+                                        onChange={(e) => handleField('extra_params', { ...form.extra_params, role: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className={styles.row}>
+                                <div className={styles.formGroup}>
+                                    <label>Database <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="DB_NAME"
+                                        value={form.database}
+                                        onChange={(e) => handleField('database', e.target.value)}
+                                    />
+                                </div>
+                                <div className={styles.formGroup}>
+                                    <label>Schema <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="PUBLIC"
+                                        value={form.schema}
+                                        onChange={(e) => handleField('schema', e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className={styles.row}>
+                                <div className={styles.formGroup}>
+                                    <label>Username <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="text"
+                                        placeholder="Username"
+                                        value={form.username}
+                                        onChange={(e) => handleField('username', e.target.value)}
+                                    />
+                                </div>
+                                <div className={styles.formGroup}>
+                                    <label>Password <span className={styles.req}>*</span></label>
+                                    <input
+                                        type="password"
+                                        placeholder="••••••••"
+                                        value={form.password}
+                                        onChange={(e) => handleField('password', e.target.value)}
+                                    />
+                                </div>
                             </div>
                         </>
                     ) : (
@@ -324,7 +454,7 @@ export default function ConnectionPanel({ open, selectedEngine, initialData, onC
 
                 {/* Footer */}
                 <div className={styles.footer}>
-                    {!isDuckDB && (
+                    {!isWorkspace && (
                         <button
                             type="button"
                             className={styles.btnTest}

@@ -151,6 +151,17 @@ class CalculationGroupCreate(BaseModel):
     description: str = ""
 
 
+class CalculationGroupUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
+
+class CalculationItemUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    expression: str | None = None
+
+
 class SchemaResponse(BaseModel):
     datasource_id: str
     tables: list[TableRead]

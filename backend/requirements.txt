@@ -36,3 +36,10 @@ psycopg_pool
 
 # Background Tasks
 celery
+
+# Database Drivers
+google-cloud-bigquery
+snowflake-connector-python
+clickhouse-connect
+pymssql
+aiomysql

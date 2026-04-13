@@ -33,6 +33,16 @@ class DuckDBService:
                     conn.execute("INSTALL sqlite; LOAD sqlite;")
                 except Exception as e:
                     logger.error(f"Failed to load sqlite extension: {e}")
+            elif engine == "clickhouse":
+                try:
+                    conn.execute("INSTALL clickhouse; LOAD clickhouse;")
+                except Exception as e:
+                    logger.error(f"Failed to load clickhouse extension: {e}")
+            elif engine == "sqlserver":
+                try:
+                    conn.execute("INSTALL odbc; LOAD odbc;")
+                except Exception as e:
+                    logger.error(f"Failed to load odbc extension: {e}")
 
     @staticmethod
     @contextmanager
@@ -87,6 +97,17 @@ class DuckDBService:
                 elif engine == "sqlite":
                     # ATTACH 'path/to/db' AS alias (TYPE SQLITE);
                     conn.execute(f"ATTACH '{database}' AS \"{alias}\" (TYPE SQLITE);")
+                
+                elif engine == "clickhouse":
+                    # ATTACH 'host=... user=... password=... database=... port=...' AS alias (TYPE CLICKHOUSE);
+                    conn_str = f"host={host} user={user} password={password} database={database} port={port}"
+                    conn.execute(f"ATTACH '{conn_str}' AS \"{alias}\" (TYPE CLICKHOUSE);")
+
+                elif engine == "sqlserver":
+                    # ATTACH 'driver=...;server=...;database=...;uid=...;pwd=...' AS alias (TYPE ODBC);
+                    # Note: Requires ODBC driver installed in system.
+                    conn_str = f"Driver={{ODBC Driver 18 for SQL Server}};Server={host},{port};Database={database};Uid={user};Pwd={password};Encrypt=yes;TrustServerCertificate=yes;"
+                    conn.execute(f"ATTACH '{conn_str}' AS \"{alias}\" (TYPE ODBC);")
 
             # 3. Attach local files (Workspace Files)
             if workspace_files:

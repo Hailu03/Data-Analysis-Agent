@@ -37,8 +37,10 @@ from app.models.connections import (
     MetricUpdate,
     CalculationGroupRead,
     CalculationGroupCreate,
+    CalculationGroupUpdate,
     CalculationItemCreate,
     CalculationItemRead,
+    CalculationItemUpdate,
 )
 
 router = APIRouter(prefix="/api/semantic", tags=["semantic"])
@@ -384,6 +386,41 @@ async def create_calculation_group(
     db.add(group)
     await db.commit()
     await db.refresh(group)
+    return CalculationGroupRead.model_validate(group)
+
+
+@router.put("/calculation-groups/{group_id}", response_model=CalculationGroupRead)
+async def update_calculation_group(
+    group_id: str,
+    body: CalculationGroupUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(SemanticCalculationGroup)
+        .where(SemanticCalculationGroup.id == group_id)
+        .options(selectinload(SemanticCalculationGroup.items))
+    )
+    group = result.scalar_one_or_none()
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    if body.name is not None:
+        group.name = body.name
+    if body.description is not None:
+        group.description = body.description
+
+    await db.commit()
+
+    # Full reload to ensure items are present in the response
+    final_stmt = (
+        select(SemanticCalculationGroup)
+        .where(SemanticCalculationGroup.id == group_id)
+        .options(selectinload(SemanticCalculationGroup.items))
+    )
+    final_res = await db.execute(final_stmt)
+    group = final_res.scalar_one_or_none()
+
     return CalculationGroupRead.model_validate(group)
 
 

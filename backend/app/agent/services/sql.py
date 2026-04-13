@@ -13,7 +13,16 @@ class SQLService:
         self.provider = provider or LLMFactory.get_provider()
 
     async def generate_sql(self, question: str, schema_context: str, engine_type: str = "DuckDB", sql_error: str = None, instructions: str = None, sql_samples: list[dict] = None) -> str:
-        dialect = "DAX" if engine_type.lower() == "powerbi" else engine_type
+        if engine_type.lower() == "powerbi":
+            dialect = "DAX"
+        elif engine_type.lower() == "bigquery":
+            dialect = "GoogleSQL"
+        elif engine_type.lower() == "snowflake":
+            dialect = "Snowflake SQL"
+        elif engine_type.lower() == "workspace":
+            dialect = "DuckDB"
+        else:
+            dialect = engine_type
         
         prompt = f"""
         You are an expert {dialect} developer. 
@@ -108,6 +117,37 @@ class SQLService:
                 logger.error(f"Power BI execution error: {e}")
                 return {"sql_error": str(e)}
 
+        if ds.engine.lower() == "bigquery":
+            from google.cloud import bigquery
+            import json
+            try:
+                key_info = json.loads(plain_pw)
+                client = bigquery.Client.from_service_account_info(key_info)
+                query_job = client.query(sql)
+                results = [dict(row) for row in query_job.result()]
+                return {"sql_results": results[:700], "sql_error": None}
+            except Exception as e:
+                logger.error(f"BigQuery execution error: {e}")
+                return {"sql_error": str(e)}
+
+        if ds.engine.lower() == "snowflake":
+            import snowflake.connector
+            try:
+                ctx = snowflake.connector.connect(
+                    user=ds.username, password=plain_pw, account=ds.host,
+                    warehouse=ds.extra_params.get("warehouse") if ds.extra_params else None,
+                    database=ds.database, schema=ds.schema_name
+                )
+                cursor = ctx.cursor()
+                cursor.execute(sql)
+                columns = [col[0] for col in cursor.description]
+                results = [dict(zip(columns, row)) for row in cursor.fetchall()]
+                ctx.close()
+                return {"sql_results": results[:700], "sql_error": None}
+            except Exception as e:
+                logger.error(f"Snowflake execution error: {e}")
+                return {"sql_error": str(e)}
+
         ds_dict = {
             "engine": ds.engine,
             "name": ds.name,
@@ -121,7 +161,7 @@ class SQLService:
 
         try:
             with DuckDBService.execution_context([ds_dict], files) as conn:
-                if ds.engine != "duckdb":
+                if ds.engine.lower() not in ["duckdb", "workspace"]:
                     alias = ds.name.replace(" ", "_").lower()
                     schema_filter = ds.schema_name or "public"
                     try:

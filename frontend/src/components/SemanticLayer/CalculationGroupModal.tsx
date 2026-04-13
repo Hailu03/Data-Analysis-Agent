@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Save, Trash2, Plus, Info, Layers } from 'lucide-react';
+import { toast } from 'react-hot-toast';
 import styles from './MetricModal.module.css'; 
 import type { CalculationGroupRead, TableRead } from '../../types/semantic';
 
@@ -39,6 +40,14 @@ export default function CalculationGroupModal({
     const [newItemName, setNewItemName] = useState('');
     const [newItemExpr, setNewItemExpr] = useState('');
     const [isManual, setIsManual] = useState(false);
+
+    // Sync state when group prop changes (e.g. after update)
+    useEffect(() => {
+        if (group) {
+            setName(group.name);
+            setDescription(group.description);
+        }
+    }, [group]);
     
     const [selectedTemplate, setSelectedTemplate] = useState('');
     // Track the last template applied to auto-update name safely
@@ -73,6 +82,14 @@ export default function CalculationGroupModal({
         if (!name) return;
         setLoading(true);
         try {
+            // If there's pending item content, try to add it first
+            if (newItemName && newItemExpr && group) {
+                await onAddItem(group.id, {
+                    name: newItemName,
+                    expression: newItemExpr,
+                    description: ''
+                });
+            }
             await onSaveGroup({ name, description });
         } catch (err) {
             console.error(err);
@@ -112,11 +129,21 @@ export default function CalculationGroupModal({
                         <div className={styles.topSection}>
                             <div className={styles.field}>
                                 <label>Tên Nhóm (Group Name)</label>
-                                <input value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Chỉ số thời gian" />
+                                <input 
+                                    value={name} 
+                                    onChange={e => setName(e.target.value)} 
+                                    placeholder="Ví dụ: Chỉ số thời gian" 
+                                    className={styles.mainInput}
+                                />
                             </div>
                             <div className={styles.field}>
                                 <label>Mô tả ngắn</label>
-                                <input value={description} onChange={e => setDescription(e.target.value)} placeholder="Mô tả mục đích..." />
+                                <input 
+                                    value={description} 
+                                    onChange={e => setDescription(e.target.value)} 
+                                    placeholder="Mô tả mục đích..." 
+                                    className={styles.mainInput}
+                                />
                             </div>
                         </div>
                         

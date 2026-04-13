@@ -110,7 +110,7 @@
     font-family: 'JetBrains Mono', 'Fira Code', monospace;
     font-size: 0.95rem;
     line-height: 1.7;
-    resize: vertical;
+    resize: none;
     transition: all 0.2s;
 }
 
@@ -219,7 +219,7 @@
     font-family: 'JetBrains Mono', 'Fira Code', monospace;
     font-size: 0.9rem;
     min-height: 120px;
-    resize: vertical;
+    resize: none;
     line-height: 1.6;
 }
 

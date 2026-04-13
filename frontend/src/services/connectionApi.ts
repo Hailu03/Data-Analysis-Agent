@@ -113,6 +113,9 @@ export const semanticApi = {
     deleteCalculationGroup(id: string, token: string): Promise<void> {
         return request<void>(`/api/semantic/calculation-groups/${id}`, { method: 'DELETE' }, token);
     },
+    updateCalculationGroup(id: string, body: { name?: string; description?: string }, token: string): Promise<CalculationGroupRead> {
+        return request<CalculationGroupRead>(`/api/semantic/calculation-groups/${id}`, { method: 'PUT', body: JSON.stringify(body) }, token);
+    },
     addCalculationItem(groupId: string, body: CalculationItemCreate, token: string): Promise<CalculationItemRead> {
         return request<CalculationItemRead>(`/api/semantic/calculation-groups/${groupId}/items`, { method: 'POST', body: JSON.stringify(body) }, token);
     },

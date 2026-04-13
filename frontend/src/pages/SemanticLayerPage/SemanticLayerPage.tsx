@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { toast } from 'react-hot-toast';
 import {
     ReactFlow,
     Background,
@@ -206,18 +207,31 @@ function SemanticLayerContent() {
     // Calc Group Handlers
     const handleSaveCalcGroup = async (data: any) => {
         if (!schema) return;
-        const token = await getValidToken();
-        
-        if (editingCalcGroup && editingCalcGroup !== 'new') {
-            // Backend doesn't have update group yet, just skip or implement
-            // For now just keep existing logic
-        } else {
-            const group = await semanticApi.createCalculationGroup({
-                ...data,
-                datasource_id: schema.datasource_id,
-            }, token);
-            setSchema(prev => prev ? { ...prev, calculation_groups: [...prev.calculation_groups, group] } : prev);
-            setEditingCalcGroup(group); // Switch to editing mode to add items
+        try {
+            const token = await getValidToken();
+            
+            if (editingCalcGroup && editingCalcGroup !== 'new') {
+                // Update
+                const updated = await semanticApi.updateCalculationGroup(editingCalcGroup.id, data, token);
+                setSchema(prev => prev ? {
+                    ...prev,
+                    calculation_groups: prev.calculation_groups.map(g => g.id === updated.id ? updated : g)
+                } : prev);
+                setEditingCalcGroup(updated);
+                toast.success('Đã cập nhật thông tin nhóm!');
+            } else {
+                // Create
+                const group = await semanticApi.createCalculationGroup({
+                    ...data,
+                    datasource_id: schema.datasource_id,
+                }, token);
+                setSchema(prev => prev ? { ...prev, calculation_groups: [...prev.calculation_groups, group] } : prev);
+                setEditingCalcGroup(group); // Switch to editing mode to add items
+                toast.success('Đã tạo nhóm tính toán mới!');
+            }
+        } catch (e) {
+            toast.error(`Lỗi: ${e}`);
+            console.error(e);
         }
     };
 
@@ -236,7 +250,11 @@ function SemanticLayerContent() {
                 }
                 return { ...prev, calculation_groups: newGroups };
             });
-        } catch (e) { console.error('Failed to add calc item', e); }
+            toast.success('Đã thêm biến thể mới!');
+        } catch (e) { 
+            toast.error(`Lỗi thêm biến thể: ${e}`);
+            console.error('Failed to add calc item', e); 
+        }
     };
 
     const handleDeleteCalcItem = async (id: string) => {
@@ -255,7 +273,11 @@ function SemanticLayerContent() {
                 }
                 return { ...prev, calculation_groups: newGroups };
             });
-        } catch (e) { console.error('Failed to delete calc item', e); }
+            toast.success('Đã xóa biến thể.');
+        } catch (e) { 
+            toast.error(`Lỗi xóa biến thể: ${e}`);
+            console.error('Failed to delete calc item', e); 
+        }
     };
 
     const handleDeleteCalcGroup = async (id: string) => {
@@ -268,7 +290,11 @@ function SemanticLayerContent() {
                 calculation_groups: prev.calculation_groups.filter(g => g.id !== id)
             } : prev);
             setEditingCalcGroup(null);
-        } catch (e) { console.error('Failed to delete group', e); }
+            toast.success('Đã xóa nhóm tính toán.');
+        } catch (e) { 
+            toast.error(`Lỗi xóa nhóm: ${e}`);
+            console.error('Failed to delete group', e); 
+        }
     };
 
     // Create relationship when user connects two handles

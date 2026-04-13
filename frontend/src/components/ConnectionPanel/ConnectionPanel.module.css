@@ -283,3 +283,42 @@
 .spin {
     animation: spin 0.7s linear infinite;
 }
+
+.infoBox {
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    background: rgba(124, 58, 237, 0.05);
+    border: 1px solid rgba(124, 58, 237, 0.2);
+    border-radius: 10px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+.jsonArea {
+    background: #0f172a;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 0.78rem;
+    color: #e2e8f0;
+    font-family: var(--font-mono, monospace);
+    width: 100%;
+    outline: none;
+    resize: none;
+    transition: border-color var(--transition);
+}
+
+.jsonArea:focus {
+    border-color: var(--purple);
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
