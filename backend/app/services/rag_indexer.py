@@ -61,11 +61,13 @@ async def index_datasource(db: AsyncSession, datasource_id: str):
 
     for table in tables:
         # Index table metadata itself
-        await index_table_metadata(db, datasource_id, table, embedder)
+        await index_table_metadata(db, datasource_id, table, embedder, commit=False)
         # Index columns
-        await index_columns_for_table(db, datasource_id, table.id, embedder)
+        await index_columns_for_table(db, datasource_id, table.id, embedder, commit=False)
+    
+    await db.commit()
 
-async def index_table_metadata(db: AsyncSession, datasource_id: str, table: SemanticTable, embedder=None):
+async def index_table_metadata(db: AsyncSession, datasource_id: str, table: SemanticTable, embedder=None, commit=True):
     """Indexes the table metadata (name + description) as a standalone entry."""
     if embedder is None:
         embedder = get_embedder()
@@ -75,7 +77,7 @@ async def index_table_metadata(db: AsyncSession, datasource_id: str, table: Sema
     doc_content = await build_table_document(table)
     
     try:
-        vector = embedder.embed_query(doc_content)
+        vector = await embedder.aembed_query(doc_content)
     except Exception as e:
         logger.error(f"Failed to generate embedding for table {table.id}: {e}")
         return
@@ -101,9 +103,10 @@ async def index_table_metadata(db: AsyncSession, datasource_id: str, table: Sema
         )
         db.add(new_emb)
     
-    await db.commit()
+    if commit:
+        await db.commit()
 
-async def index_columns_for_table(db: AsyncSession, datasource_id: str, table_id: str, embedder=None):
+async def index_columns_for_table(db: AsyncSession, datasource_id: str, table_id: str, embedder=None, commit=True):
     """Indexes all columns of a single table. Useful for targeted updates."""
     if embedder is None:
         embedder = get_embedder()
@@ -126,7 +129,7 @@ async def index_columns_for_table(db: AsyncSession, datasource_id: str, table_id
         doc_content = await build_column_document(db, table, col)
         
         try:
-            vector = embedder.embed_query(doc_content)
+            vector = await embedder.aembed_query(doc_content)
         except Exception as e:
             logger.error(f"Failed to generate embedding for column {col.id}: {e}")
             continue
@@ -148,4 +151,5 @@ async def index_columns_for_table(db: AsyncSession, datasource_id: str, table_id
             )
             db.add(new_emb)
             
-    await db.commit()
+    if commit:
+        await db.commit()

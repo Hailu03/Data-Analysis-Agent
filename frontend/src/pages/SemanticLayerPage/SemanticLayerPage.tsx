@@ -25,9 +25,10 @@ import DataPreviewModal from '../../components/SemanticLayer/DataPreviewModal';
 import SemanticSidebar from '../../components/SemanticLayer/SemanticSidebar';
 import MetricModal from '../../components/SemanticLayer/MetricModal';
 import CalculationGroupModal from '../../components/SemanticLayer/CalculationGroupModal';
+import ViewModal from '../../components/SemanticLayer/ViewModal';
 import type { TableNodeData } from '../../components/SemanticLayer/TableNode';
 import { semanticApi } from '../../services/connectionApi';
-import type { SchemaResponse, RelationshipRead, MetricRead, CalculationGroupRead } from '../../types/semantic';
+import type { SchemaResponse, RelationshipRead, MetricRead, CalculationGroupRead, ViewRead, ViewCreate, ViewUpdate } from '../../types/semantic';
 import { useAuth } from '../../hooks/useAuth';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { Loader2, RefreshCw, PanelLeftClose, PanelLeftOpen, Database } from 'lucide-react';
@@ -36,7 +37,7 @@ const NODE_TYPES = { tableNode: TableNode };
 
 function schemaToFlow(schema: SchemaResponse, callbacks: {
     onUpdateDescription: (id: string, desc: string) => void;
-    onUpdateColumnDescription: (id: string, desc: string) => void;
+    onUpdateColumnDescription: (id: string, desc: string, isPk?: boolean) => void;
     onPreview: (tableId: string, tableName: string) => void;
 }): { nodes: Node[]; edges: Edge[] } {
     const nodes: Node[] = schema.tables.map(t => ({
@@ -83,6 +84,7 @@ function SemanticLayerContent() {
 
     const [editingMetric, setEditingMetric] = useState<MetricRead | null | 'new'>(null);
     const [editingCalcGroup, setEditingCalcGroup] = useState<CalculationGroupRead | null | 'new'>(null);
+    const [editingView, setEditingView] = useState<ViewRead | null | 'new'>(null);
 
     const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -100,9 +102,23 @@ function SemanticLayerContent() {
         } : prev);
     }, [getValidToken]);
 
-    const handleUpdateColumnDesc = useCallback(async (columnId: string, description: string) => {
+    const handleUpdateColumnDesc = useCallback(async (columnId: string, description: string, isPk?: boolean) => {
         const token = await getValidToken();
-        await semanticApi.updateColumn(columnId, description, token);
+        await semanticApi.updateColumn(columnId, description, isPk, token);
+        
+        // Update local schema state if primary key changed
+        if (isPk !== undefined) {
+            setSchema(prev => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    tables: prev.tables.map(t => ({
+                        ...t,
+                        columns: t.columns.map(c => c.id === columnId ? { ...c, is_primary_key: isPk } : c)
+                    }))
+                };
+            });
+        }
     }, [getValidToken]);
 
     const handleOpenPreview = useCallback((id: string, name: string) => {
@@ -297,6 +313,56 @@ function SemanticLayerContent() {
         }
     };
 
+    const handleAddView = useCallback(() => setEditingView('new'), []);
+    
+    const handleEditView = useCallback((view: ViewRead) => setEditingView(view), []);
+    
+    const handleDeleteView = useCallback(async (id: string) => {
+        if (!confirm('Bạn có chắc chắn muốn xóa views này?')) return;
+        try {
+            const token = await getValidToken();
+            await semanticApi.deleteView(id, token);
+            setSchema(prev => {
+                if (!prev) return null;
+                return { ...prev, views: prev.views.filter(m => m.id !== id) };
+            });
+            toast.success('Xóa View thành công');
+        } catch (error) {
+            console.error('Delete View Error', error);
+            toast.error('Lỗi khi xóa View');
+        }
+    }, [getValidToken]);
+
+    const handleSaveView = useCallback(async (data: ViewCreate | ViewUpdate) => {
+        if (!schema) return;
+        
+        try {
+            const token = await getValidToken();
+            let saved;
+            if (editingView === 'new') {
+                saved = await semanticApi.createView(data as ViewCreate, token);
+                setSchema(prev => {
+                    if (!prev) return null;
+                    return { ...prev, views: [...prev.views, saved] };
+                });
+                toast.success('Tạo View thành công');
+            } else if (editingView) {
+                saved = await semanticApi.updateView(editingView.id, data as ViewUpdate, token);
+                setSchema(prev => {
+                    if (!prev) return null;
+                    return { ...prev, views: prev.views.map(m => m.id === editingView.id ? saved : m) };
+                });
+                toast.success('Cập nhật View thành công');
+            }
+            setEditingView(null);
+            // Reload the schema right away so the table node is refreshed from the engine
+            loadSchema(schema.datasource_id);
+        } catch (error) {
+            console.error('Save View Error', error);
+            toast.error('Lỗi khi lưu View');
+        }
+    }, [editingView, schema, getValidToken, loadSchema]);
+
     // Create relationship when user connects two handles
     const onConnect = useCallback(async (connection: Connection) => {
         if (!connection.source || !connection.target || !schema) return;
@@ -353,6 +419,10 @@ function SemanticLayerContent() {
                     const group = schema?.calculation_groups.find(g => g.id === id);
                     if (group) setEditingCalcGroup(group);
                 }}
+                onAddView={handleAddView}
+                onEditView={handleEditView}
+                onDeleteView={handleDeleteView}
+                connectionEngine={schema?.datasource?.engine?.toLowerCase() || ''}
             />
 
             <div className={styles.rightCol}>
@@ -462,6 +532,16 @@ function SemanticLayerContent() {
                     onAddItem={handleAddCalcItem}
                     onDeleteItem={handleDeleteCalcItem}
                     onDeleteGroup={handleDeleteCalcGroup}
+                />
+            )}
+
+            {editingView && schema && (
+                <ViewModal
+                    isOpen={true}
+                    datasourceId={schema.datasource_id}
+                    initialData={editingView === 'new' ? null : editingView}
+                    onClose={() => setEditingView(null)}
+                    onSave={handleSaveView}
                 />
             )}
         </div>

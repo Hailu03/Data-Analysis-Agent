@@ -10,8 +10,9 @@ import { useAuth } from '../../hooks/useAuth';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { chatApi, type ChartConfig, type ConversationRead, type ChatMessageRead } from '../../services/chatApi';
 import { dashboardApi } from '../../services/dashboardApi';
-import { Send, Bot, User, Code, Database, Loader2, Plus, MessageSquare, PanelLeft, Copy, Check, LayoutDashboard, Trash2, ChevronDown } from 'lucide-react';
+import { Send, Bot, User, Code, Database, Loader2, Plus, MessageSquare, PanelLeft, Copy, Check, LayoutDashboard, Trash2, ChevronDown, Table, BookmarkPlus } from 'lucide-react';
 import styles from './ChatPage.module.css';
+import { connectionApi } from '../../services/connectionApi';
 
 
 // Nút copy SQL
@@ -41,7 +42,7 @@ const COLORS = ['#7C3AED', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'
 
 export default function ChatPage() {
     const { getValidToken } = useAuth();
-    const { selectedDs: workspaceDs } = useWorkspace();
+    const { selectedDs: workspaceDs, setSelectedDs } = useWorkspace();
     const datasourceId = workspaceDs?.id ?? '';
 
     // Reset active conversation when datasource changes
@@ -61,6 +62,9 @@ export default function ChatPage() {
     const [streamThought, setStreamThought] = useState('');
     const [isThoughtExpanded, setIsThoughtExpanded] = useState(true);
     const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
+    const [expandedResults, setExpandedResults] = useState<Record<string, boolean>>({});
+    const [expandedCharts, setExpandedCharts] = useState<Record<string, boolean>>({});
+    const [expandedSql, setExpandedSql] = useState<Record<string, boolean>>({});
 
 
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -229,6 +233,7 @@ export default function ChatPage() {
                         content: res.final_answer,
                         reasoning_content: res.reasoning_content,
                         generated_sql: res.generated_sql,
+                        native_sql: res.native_sql,
                         sql_results: res.sql_results,
                         chart_config: res.chart_config as any,
                         created_at: new Date().toISOString()
@@ -257,6 +262,27 @@ export default function ChatPage() {
             setStreamStatus('');
             setStreamAnswer('');
             setStreamThought('');
+        }
+    };
+
+    const handleAddSqlSample = async (question: string, sql: string) => {
+        if (!datasourceId || !question || !sql) return;
+        try {
+            const token = await getValidToken();
+            await connectionApi.addSqlSample(datasourceId, question, sql, token);
+            
+            // Cập nhật local state để bên trang settings cũng thấy
+            if (workspaceDs) {
+                const newSamples = [...(workspaceDs.sql_samples || [])];
+                if (!newSamples.find(s => s.question === question && s.sql === sql)) {
+                    newSamples.push({ question, sql });
+                    setSelectedDs({ ...workspaceDs, sql_samples: newSamples });
+                }
+            }
+            
+            toast.success('Đã thêm câu hỏi vào bộ mẫu SQL!');
+        } catch (err: any) {
+            toast.error(err.message || 'Không thể lưu mẫu SQL');
         }
     };
 
@@ -452,48 +478,143 @@ export default function ChatPage() {
                                         </div>
 
                                         {/* SQL Accordion */}
-                                        {msg.generated_sql && (
-                                            <details className={styles.sqlDetails}>
-                                                <summary>
-                                                    <Code size={12} /> Xem câu lệnh SQL
-                                                    <CopyButton text={msg.generated_sql} />
-                                                </summary>
-                                                <pre className={styles.sqlPre}>{msg.generated_sql}</pre>
-                                            </details>
+                                        {(msg.native_sql || msg.generated_sql) && (
+                                            <div className={styles.sqlContainer}>
+                                                <button 
+                                                    className={styles.sqlToggle} 
+                                                    onClick={() => setExpandedSql(prev => ({...prev, [msg.id]: !prev[msg.id]}))}
+                                                >
+                                                    <span className={styles.sqlToggleText}>
+                                                        <Code size={14} />
+                                                        {expandedSql[msg.id] ? 'Ẩn SQL' : 'Xem SQL'}
+                                                    </span>
+                                                    <div className={styles.sqlActions}>
+                                                        <CopyButton text={msg.native_sql || msg.generated_sql || ''} />
+                                                        <button 
+                                                            className={styles.addSampleBtn}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                const msgIdx = messages.findIndex(m => m.id === msg.id);
+                                                                const userMsg = messages[msgIdx - 1];
+                                                                if (userMsg && userMsg.role === 'user' && msg.generated_sql) {
+                                                                    handleAddSqlSample(userMsg.content, msg.generated_sql);
+                                                                }
+                                                            }}
+                                                            title="Thêm vào mẫu SQL"
+                                                        >
+                                                            <BookmarkPlus size={14} />
+                                                            <span>Mẫu SQL</span>
+                                                        </button>
+                                                        <div className={`${styles.thoughtChevron} ${expandedSql[msg.id] ? styles.chevronUp : ''}`} style={{ marginLeft: '12px' }}>
+                                                            <ChevronDown size={14} />
+                                                        </div>
+                                                    </div>
+                                                </button>
+                                                
+                                                {expandedSql[msg.id] && (
+                                                    <div className={styles.sqlContent}>
+                                                        <pre className={styles.sqlPre}>
+                                                            {(msg.native_sql || msg.generated_sql || '')
+                                                                .replace(/\s+/g, ' ')
+                                                                .replace(/\s(SELECT|FROM|WHERE|GROUP BY|ORDER BY|LIMIT|JOIN|LEFT JOIN|RIGHT JOIN|INNER JOIN|UNION|HAVING|AND|OR)\s/gi, '\n$1 ')
+                                                                .trim()
+                                                            }
+                                                        </pre>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* SQL Results Table */}
+                                        {msg.sql_results && msg.sql_results.length > 0 && (
+                                            <div className={styles.resultsContainer}>
+                                                <button 
+                                                    className={styles.resultsToggle} 
+                                                    onClick={() => setExpandedResults(prev => ({...prev, [msg.id]: !prev[msg.id]}))}
+                                                >
+                                                    <span className={styles.resultsToggleText}>
+                                                        <Table size={14} />
+                                                        {expandedResults[msg.id] ? 'Ẩn kết quả dữ liệu' : 'Xem kết quả dữ liệu'}
+                                                    </span>
+                                                    <div className={`${styles.thoughtChevron} ${expandedResults[msg.id] ? styles.chevronUp : ''}`}>
+                                                        <ChevronDown size={14} />
+                                                    </div>
+                                                </button>
+                                                
+                                                {expandedResults[msg.id] && (
+                                                    <div className={styles.resultsTableWrapper}>
+                                                        <table className={styles.resultsTable}>
+                                                            <thead>
+                                                                <tr>
+                                                                    {Object.keys(msg.sql_results[0]).map(key => (
+                                                                        <th key={key}>{key}</th>
+                                                                    ))}
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {msg.sql_results.map((row, i) => (
+                                                                    <tr key={i}>
+                                                                        {Object.values(row).map((val, j) => (
+                                                                            <td key={j}>{val === null ? <span className={styles.nullVal}>null</span> : String(val)}</td>
+                                                                        ))}
+                                                                    </tr>
+                                                                ))}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                )}
+                                            </div>
                                         )}
 
                                         {/* Chart Rendering */}
                                         {msg.chart_config && msg.sql_results && msg.sql_results.length > 0 && (
                                             <div className={styles.chartContainerWrapper}>
-                                                <div className={styles.chartHeader}>
-                                                    <h4 className={styles.chartTitle} title={msg.chart_config.title}>{msg.chart_config.title}</h4>
-                                                    <button 
-                                                        className={styles.addToDashboardBtn}
-                                                        onClick={() => {
-                                                            if (!msg.chart_config || !msg.sql_results) return;
-                                                            getValidToken().then(token => {
-                                                                dashboardApi.addItem({
-                                                                    title: msg.chart_config!.title,
-                                                                    config: msg.chart_config!,
-                                                                    data: msg.sql_results!,
-                                                                    datasource_id: datasourceId
-                                                                }, token).then(() => {
-                                                                    toast.success('Đã thêm biểu đồ vào Dashboard!');
-                                                                }).catch(err => {
-                                                                    console.error(err);
-                                                                    toast.error('Không thể thêm vào Dashboard');
-                                                                });
-                                                            });
-                                                        }}
-                                                        title="Ghim vào Dashboard"
-                                                    >
-                                                        <LayoutDashboard size={16} />
-                                                        <span>Ghim vào Dashboard</span>
-                                                    </button>
-                                                </div>
-                                                <div className={styles.chartWrapper}>
-                                                    {renderChart(msg.sql_results, msg.chart_config)}
-                                                </div>
+                                                <button 
+                                                    className={styles.chartToggle}
+                                                    onClick={() => setExpandedCharts(prev => ({...prev, [msg.id]: !prev[msg.id]}))}
+                                                >
+                                                    <span className={styles.chartToggleText}>
+                                                        <LayoutDashboard size={14} />
+                                                        {expandedCharts[msg.id] ? 'Ẩn biểu đồ' : 'Xem biểu đồ'}
+                                                    </span>
+                                                    <div className={`${styles.thoughtChevron} ${expandedCharts[msg.id] ? styles.chevronUp : ''}`}>
+                                                        <ChevronDown size={14} />
+                                                    </div>
+                                                </button>
+
+                                                {expandedCharts[msg.id] && (
+                                                    <div className={styles.chartInner}>
+                                                        <div className={styles.chartHeader}>
+                                                            <h4 className={styles.chartTitle} title={msg.chart_config.title}>{msg.chart_config.title}</h4>
+                                                            <button 
+                                                                className={styles.addToDashboardBtn}
+                                                                onClick={() => {
+                                                                    if (!msg.chart_config || !msg.sql_results) return;
+                                                                    getValidToken().then(token => {
+                                                                        dashboardApi.addItem({
+                                                                            title: msg.chart_config!.title,
+                                                                            config: msg.chart_config!,
+                                                                            data: msg.sql_results!,
+                                                                            datasource_id: datasourceId
+                                                                        }, token).then(() => {
+                                                                            toast.success('Đã thêm biểu đồ vào Dashboard!');
+                                                                        }).catch(err => {
+                                                                            console.error(err);
+                                                                            toast.error('Không thể thêm vào Dashboard');
+                                                                        });
+                                                                    });
+                                                                }}
+                                                                title="Ghim vào Dashboard"
+                                                            >
+                                                                <LayoutDashboard size={14} />
+                                                                <span>Ghim</span>
+                                                            </button>
+                                                        </div>
+                                                        <div className={styles.chartWrapper}>
+                                                            {renderChart(msg.sql_results, msg.chart_config)}
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>

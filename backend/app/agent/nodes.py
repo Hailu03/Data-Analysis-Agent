@@ -9,6 +9,8 @@ from app.agent.services.sql import SQLService
 from app.agent.services.analyst import AnalystService
 from app.agent.utils import call_llm_with_retry
 from app.core.redis import redis_client
+from app.services.wren_compiler import wren_compiler
+from app.db.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +52,6 @@ async def handle_general(state: AgentState) -> dict:
 
 async def identify_tables(state: AgentState) -> dict:
     """Identify relevant tables using vector search pre-filtering."""
-    from app.db.database import AsyncSessionLocal
     from app.db.models.semantic import SemanticTable
     from sqlalchemy import select, func
     
@@ -102,6 +103,7 @@ async def retrieve_schema(state: AgentState) -> dict:
         logger.info(f"Using Redis cached schema context for datasource {datasource_id}")
         return {"schema_context": cached_context, "sql_retries": 0, "sql_error": None}
 
+    # Retrieve context from Vector DB
     context = await schema_service.retrieve_context(datasource_id, question, relevant_tables)
     
     # Update Redis cache
@@ -131,18 +133,19 @@ async def generate_sql(state: AgentState) -> dict:
     instructions = state.get("instructions")
     sql_samples = state.get("sql_samples")
     
-    logger.info(f"Starting SQL generation for engine {engine}...")
+    # Update Node to tell LLM to generate SEMANTIC SQL
+    logger.info(f"Starting Semantic SQL generation for engine {engine}...")
     sql = await call_llm_with_retry(
         sql_service.generate_sql, 
         question, 
         schema_context, 
-        engine_type=engine, 
+        engine_type="Semantic", # Inform prompt to use semantic names
         sql_error=sql_error,
         instructions=instructions,
         sql_samples=sql_samples
     )
     
-    logger.info(f"SQL generation finished in {time.time() - start_time:.2f}s")
+    logger.info(f"Semantic SQL generation finished in {time.time() - start_time:.2f}s")
     
     # Save to cache if no error
     if not sql_error and sql and cache_key:
@@ -150,17 +153,54 @@ async def generate_sql(state: AgentState) -> dict:
 
     return {"generated_sql": sql}
 
+async def validate_semantic_sql(state: AgentState) -> dict:
+    """Validate Semantic SQL and transpile to Native SQL using Wren Engine."""
+    semantic_sql = state.get("generated_sql")
+    if not semantic_sql:
+        return {"sql_error": "No Semantic SQL generated."}
+    
+    engine = state.get("engine")
+    if engine and engine.lower() == "powerbi":
+        # PowerBI uses DAX directly, bypass Wren transpilation
+        logger.info("Bypass Wren transpilation for PowerBI (DAX)")
+        return {"native_sql": semantic_sql, "sql_error": None}
+        
+    datasource_id = state.get("datasource_id")
+    result = await wren_compiler.transpile_sql(datasource_id, semantic_sql, engine=engine)
+    
+    if result["status"] == "success":
+        logger.info(f"Semantic SQL: {semantic_sql}")
+        logger.info(f"Native SQL: {result['native_sql']}")
+        return {
+            "native_sql": result["native_sql"],
+            "sql_error": None
+        }
+    else:
+        # Format a more instructional error for the LLM
+        error_msg = result['error_message']
+        instructional_error = (
+            f"Wren Engine Error: {error_msg}\n"
+            "Tip: Check if you are comparing different data types (e.g. string vs int) or if the column name exists in the schema. "
+            "If searching for an entity, ensure you are using the correct text column and appropriate filtering (e.g. ILIKE or LOWER)."
+        )
+        logger.error(f"Wren Transpilation Error: {error_msg}")
+        return {
+            "sql_error": instructional_error,
+            "sql_retries": state.get("sql_retries", 0) + 1
+        }
+
 async def execute_sql(state: AgentState) -> dict:
     """Execute SQL query."""
     start_time = time.time()
     datasource_id = state.get("datasource_id")
-    generated_sql = state.get("generated_sql", "")
+    # Execute the NATIVE SQL instead of generated_sql
+    native_sql = state.get("native_sql")
     
-    if not generated_sql:   
-        return {"sql_error": "No SQL generated.", "sql_retries": state.get("sql_retries", 0) + 1}
+    if not native_sql:   
+        return {"sql_error": "No Native SQL available for execution.", "sql_retries": state.get("sql_retries", 0) + 1}
     
     logger.info(f"Starting SQL execution for datasource {datasource_id}...")
-    result = await sql_service.execute_sql(datasource_id, generated_sql)
+    result = await sql_service.execute_sql(datasource_id, native_sql)
     
     duration = time.time() - start_time
     if result.get("sql_error"):
@@ -175,7 +215,7 @@ async def analyze_and_visualize(state: AgentState) -> dict:
     """Analyze results and generate visualization config."""
     start_time = time.time()
     question = state.get("question", "")
-    sql = state.get("generated_sql", "")
+    sql = state.get("native_sql", "")
     results = state.get("sql_results", [])
     
     logger.info("Starting result analysis...")

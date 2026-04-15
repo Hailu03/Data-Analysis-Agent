@@ -64,7 +64,7 @@ function MainLayout() {
         selectedDs={selectedDs}
         onExit={handleExit}
       />
-      <WorkspaceContext.Provider value={{ selectedDs }}>
+      <WorkspaceContext.Provider value={{ selectedDs, setSelectedDs }}>
         <div className={styles.body}>
           <main className={styles.main}>
             {isGlobalPage 

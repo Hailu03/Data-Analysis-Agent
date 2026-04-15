@@ -9,10 +9,12 @@ from app.db.models.semantic import (
     SemanticRelationship,
     SemanticMetric,
     SemanticCalculationGroup,
-    SemanticCalculationItem
+    SemanticCalculationItem,
+    SemanticView
 )
 from app.db.crud.datasource import datasource_crud
 from app.services.rag_indexer import get_embedder
+from app.db.models.datasource import DataSource
 
 logger = logging.getLogger(__name__)
 
@@ -120,11 +122,11 @@ class SchemaService:
                 lines.append("Columns:")
                 for c in t.columns:
                     if c.id in matched_col_ids or c.is_primary_key:
-                        pk_flag = "PRIMARY KEY" if c.is_primary_key else ""
-                        null_flag = "" if c.is_nullable else "NOT NULL"
-                        desc = f" - {c.description}" if c.description else ""
+                        pk_flag = "[PRIMARY KEY]" if c.is_primary_key else ""
+                        null_flag = "" if c.is_nullable else "[NOT NULL]"
+                        desc = f"\n    - DESCRIPTION: {c.description}" if c.description else ""
                         modifiers = " ".join(filter(None, [pk_flag, null_flag]))
-                        lines.append(f"  - {c.name} {c.data_type} {modifiers}{desc}")
+                        lines.append(f"  - {c.name} ({c.data_type}) {modifiers}{desc}")
                 
                 outgoing_rels = [r for r in rels if r.from_table_id == t.id]
                 if outgoing_rels:
@@ -154,22 +156,40 @@ class SchemaService:
                     metric_lines.append(f"  Formula/Expression: {m.expression}")
                 context_parts.append("\n".join(metric_lines))
 
-            # 6. Fetch Calculation Groups
-            stmt_groups = (
-                select(SemanticCalculationGroup)
-                .options(selectinload(SemanticCalculationGroup.items))
-                .where(SemanticCalculationGroup.datasource_id == datasource_id)
-            )
-            res_groups = await session.execute(stmt_groups)
-            groups = res_groups.scalars().all()
-            if groups:
-                calc_lines = ["\n--- CALCULATION GROUPS ---"]
-                calc_lines.append("Use these templates to transform measurements (replace {{METRIC}} with the actual metric formula).")
-                for g in groups:
-                    calc_lines.append(f"Group: {g.name} - {g.description}")
-                    for item in g.items:
-                        calc_lines.append(f"  * {item.name}: {item.expression}")
-                context_parts.append("\n".join(calc_lines))
+            # 6. Check engine type to include Views or Calculation Groups
+            stmt_ds = select(DataSource).where(DataSource.id == datasource_id)
+            res_ds = await session.execute(stmt_ds)
+            ds = res_ds.scalar_one_or_none()
+            engine_str = (ds.engine or "DuckDB").lower() if ds else "duckdb"
+
+            if engine_str == "powerbi":
+                # For PowerBI, include Calculation Groups
+                stmt_groups = (
+                    select(SemanticCalculationGroup)
+                    .options(selectinload(SemanticCalculationGroup.items))
+                    .where(SemanticCalculationGroup.datasource_id == datasource_id)
+                )
+                res_groups = await session.execute(stmt_groups)
+                groups = res_groups.scalars().all()
+                if groups:
+                    calc_lines = ["\n--- CALCULATION GROUPS ---"]
+                    calc_lines.append("Use these templates to transform measurements (replace {{METRIC}} with the actual metric formula).")
+                    for g in groups:
+                        calc_lines.append(f"Group: {g.name} - {g.description}")
+                        for item in g.items:
+                            calc_lines.append(f"  * {item.name}: {item.expression}")
+                    context_parts.append("\n".join(calc_lines))
+            else:
+                # For SQL engines (Postgres, DuckDB, etc.), include Views
+                stmt_views = select(SemanticView).where(SemanticView.datasource_id == datasource_id)
+                res_views = await session.execute(stmt_views)
+                views = res_views.scalars().all()
+                if views:
+                    view_lines = ["\n--- VIEWS ---"]
+                    for v in views:
+                        view_lines.append(f"View: {v.name} - {v.description}")
+                        view_lines.append(f"  Query: {v.query}")
+                    context_parts.append("\n".join(view_lines))
 
             logger.info(f"Retrieved schema for datasource {datasource_id}: {context_parts}")
                 

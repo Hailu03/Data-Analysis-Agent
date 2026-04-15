@@ -144,6 +144,32 @@ async def update_connection(
     return DataSourceRead.model_validate(ds)
 
 
+# ── Add SQL Sample ────────────────────────────────────────────────────────────
+@router.post("/{ds_id}/sql-samples", response_model=DataSourceRead)
+async def add_sql_sample(
+    ds_id: str,
+    body: dict, # {question: str, sql: str}
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    ds = await datasource_crud.get(db, ds_id)
+    if not ds:
+        raise HTTPException(status_code=404, detail="Connection not found")
+        
+    samples = ds.sql_samples or []
+    # Avoid duplicates
+    if not any(s.get("question") == body.get("question") for s in samples):
+        samples.append({
+            "question": body.get("question"),
+            "sql": body.get("sql")
+        })
+        ds.sql_samples = samples
+        await db.commit()
+        await db.refresh(ds)
+        
+    return DataSourceRead.model_validate(ds)
+
+
 # ── Delete connection ─────────────────────────────────────────────────────────
 @router.delete("/{ds_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_connection(
@@ -384,75 +410,74 @@ async def introspect_schema(
                 if x > 1200:
                     x = 50
                     y += 260
-
-        # ── Introspect Foreign Keys ──────────────────────────────────────────
-        if ds.engine != "duckdb":
-            schema_filter = ds.schema_name or "public"
-            fk_query = ""
             
-            if ds.engine in ["postgres", "postgresql"]:
-                fk_query = f"""
-                    SELECT
-                        kcu.table_name AS from_table,
-                        kcu.column_name AS from_col,
-                        ccu.table_name AS to_table,
-                        ccu.column_name AS to_col
-                    FROM "{alias}".information_schema.table_constraints AS tc
-                    JOIN "{alias}".information_schema.key_column_usage AS kcu
-                      ON tc.constraint_name = kcu.constraint_name
-                      AND tc.table_schema = kcu.table_schema
-                    JOIN "{alias}".information_schema.constraint_column_usage AS ccu
-                      ON tc.constraint_name = ccu.constraint_name
-                      AND tc.table_schema = ccu.table_schema
-                    WHERE tc.constraint_type = 'FOREIGN KEY'
-                      AND tc.table_schema = '{schema_filter}'
-                """
-            elif ds.engine == "mysql":
-                fk_query = f"""
-                    SELECT 
-                        TABLE_NAME AS from_table, 
-                        COLUMN_NAME AS from_col, 
-                        REFERENCED_TABLE_NAME AS to_table, 
-                        REFERENCED_COLUMN_NAME AS to_col 
-                    FROM "{alias}".information_schema.KEY_COLUMN_USAGE 
-                    WHERE REFERENCED_TABLE_SCHEMA = '{schema_filter}' 
-                      AND TABLE_SCHEMA = '{schema_filter}'
-                      AND REFERENCED_TABLE_NAME IS NOT NULL
-                """
+            # ── Introspect Foreign Keys ──────────────────────────────────────────
+            if ds.engine != "duckdb":
+                schema_filter = ds.schema_name or "public"
+                fk_query = ""
                 
-            if fk_query:
-                try:
-                    fks = conn.execute(fk_query).fetchall()
-                    for fk in fks:
-                        f_table_name, f_col_name, t_table_name, t_col_name = fk
-                        
-                        f_table = table_map.get(f_table_name)
-                        t_table = table_map.get(t_table_name)
-                        
-                        if f_table and t_table:
-                            f_col = col_map[f_table.id].get(f_col_name)
-                            t_col = col_map[t_table.id].get(t_col_name)
+                if ds.engine in ["postgres", "postgresql"]:
+                    fk_query = f"""
+                        SELECT
+                            kcu.table_name AS from_table,
+                            kcu.column_name AS from_col,
+                            ccu.table_name AS to_table,
+                            ccu.column_name AS to_col
+                        FROM "{alias}".information_schema.table_constraints AS tc
+                        JOIN "{alias}".information_schema.key_column_usage AS kcu
+                          ON tc.constraint_name = kcu.constraint_name
+                          AND tc.table_schema = kcu.table_schema
+                        JOIN "{alias}".information_schema.constraint_column_usage AS ccu
+                          ON tc.constraint_name = ccu.constraint_name
+                          AND tc.table_schema = ccu.table_schema
+                        WHERE tc.constraint_type = 'FOREIGN KEY'
+                          AND tc.table_schema = '{schema_filter}'
+                    """
+                elif ds.engine == "mysql":
+                    fk_query = f"""
+                        SELECT 
+                            TABLE_NAME AS from_table, 
+                            COLUMN_NAME AS from_col, 
+                            REFERENCED_TABLE_NAME AS to_table, 
+                            REFERENCED_COLUMN_NAME AS to_col 
+                        FROM "{alias}".information_schema.KEY_COLUMN_USAGE 
+                        WHERE REFERENCED_TABLE_SCHEMA = '{schema_filter}' 
+                          AND TABLE_SCHEMA = '{schema_filter}'
+                          AND REFERENCED_TABLE_NAME IS NOT NULL
+                    """
+                    
+                if fk_query:
+                    try:
+                        fks = conn.execute(fk_query).fetchall()
+                        for fk in fks:
+                            f_table_name, f_col_name, t_table_name, t_col_name = fk
                             
-                            if f_col and t_col:
-                                rel = SemanticRelationship(
-                                    from_table_id=f_table.id,
-                                    from_column=f_col.name,
-                                    to_table_id=t_table.id,
-                                    to_column=t_col.name,
-                                    relation_type="FK"
-                                )
-                                db.add(rel)
-                                await db.flush()
-                                rels_out.append(RelationshipRead.model_validate(rel))
-                except Exception as e:
-                    logger.error(f"FK discovery failed: {e}")
-
-    await db.commit()
-
-    await db.commit()
+                            f_table = table_map.get(f_table_name)
+                            t_table = table_map.get(t_table_name)
+                            
+                            if f_table and t_table:
+                                f_col = col_map[f_table.id].get(f_col_name)
+                                t_col = col_map[t_table.id].get(t_col_name)
+                                
+                                if f_col and t_col:
+                                    rel = SemanticRelationship(
+                                        from_table_id=f_table.id,
+                                        from_column=f_col.name,
+                                        to_table_id=t_table.id,
+                                        to_column=t_col.name,
+                                        relation_type="FK"
+                                    )
+                                    db.add(rel)
+                                    await db.flush()
+                                    rels_out.append(RelationshipRead.model_validate(rel))
+                    except Exception as e:
+                        logger.error(f"FK discovery failed: {e}")   
+        await db.commit()
 
     # Trigger async background task to re-index all semantic documents for RAG
     from app.tasks.semantic import index_datasource_task
+    from app.routers.semantic import sync_mdl_background
     index_datasource_task.delay(ds_id)
+    background_tasks.add_task(sync_mdl_background, ds_id, db)
 
     return SchemaResponse(datasource_id=ds_id, tables=tables_out, relationships=rels_out)

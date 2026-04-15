@@ -88,7 +88,7 @@ class SemanticEmbedding(Base):
     )
     # The column this embedding belongs to
     column_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("semantic_columns.id", ondelete="CASCADE"), nullable=True, unique=True
+        String(36), ForeignKey("semantic_columns.id", ondelete="CASCADE"), nullable=True
     )
     # Keep table_id as an index for easy grouping
     table_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
@@ -170,3 +170,20 @@ class SemanticCalculationItem(Base):
     )
 
     group: Mapped["SemanticCalculationGroup"] = relationship("SemanticCalculationGroup", back_populates="items")
+
+
+class SemanticView(Base):
+    __tablename__ = "semantic_views"
+    
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    datasource_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("datasources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    query: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

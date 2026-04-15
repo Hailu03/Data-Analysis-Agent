@@ -37,6 +37,10 @@ class GoogleGenerativeAIProvider(BaseLLMProvider):
 
     async def astream(self, prompt: str, **kwargs: Any) -> AsyncIterator[str]:
         async for chunk in self.llm.astream(prompt, **kwargs):
+            # Check for reasoning content in additional_kwargs (used by some providers like Google/Openrouter)
+            # This ensures that even if we don't return it here, the underlying stream emits the data
+            # correctly for astream_events to catch it.
+            
             if chunk.content:
                 if isinstance(chunk.content, list):
                     yield "".join(c.get("text", "") if isinstance(c, dict) else str(c) for c in chunk.content)

@@ -1,0 +1,306 @@
+{
+    "$schema": "https://raw.githubusercontent.com/Canner/WrenAI/main/wren-mdl/mdl.schema.json",
+    "catalog": "churn_analysis",
+    "schema": "churn_data",
+    "dataSource": "POSTGRES",
+    "sampleDataFolder": "data",
+    "models": [
+        {
+            "name": "dim_services",
+            "tableReference": {
+                "catalog": "churn_analysis",
+                "schema": "churn_data",
+                "table": "dim_services"
+            },
+            "cached": false,
+            "refreshTime": "30m",
+            "rowLevelAccessControls": [],
+            "columns": [
+                {
+                    "name": "customer_id",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Customer id",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "phone_service",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Phone service",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "multiple_lines",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Multiple lines",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "internet_service",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Internet service",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "online_security",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Online security",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "online_backup",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Online backup",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "device_protection",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Device protection",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "tech_support",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Tech support",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "streaming_tv",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Streaming tv",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "streaming_movies",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Streaming movies",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "customer",
+                    "type": "dim_customers",
+                    "relationship": "rel_001f3a9d",
+                    "properties": {
+                        "displayName": "Thông tin Customer",
+                        "description": "Quan hệ trỏ tới bảng dim_customers"
+                    }
+                }
+            ],
+            "properties": {
+                "displayName": "Dim services",
+                "description": ""
+            }
+        },
+        {
+            "name": "dim_customers",
+            "tableReference": {
+                "catalog": "churn_analysis",
+                "schema": "churn_data",
+                "table": "dim_customers"
+            },
+            "cached": false,
+            "refreshTime": "30m",
+            "rowLevelAccessControls": [],
+            "columns": [
+                {
+                    "name": "customer_id",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Customer id",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "gender",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Gender",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "senior_citizen",
+                    "type": "INTEGER",
+                    "properties": {
+                        "displayName": "Senior citizen",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "partner",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Partner",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "dependents",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Dependents",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "services",
+                    "type": "dim_services",
+                    "relationship": "rel_001f3a9d",
+                    "properties": {
+                        "displayName": "Danh sách Services",
+                        "description": "Quan hệ danh sách trỏ tới bảng dim_services"
+                    }
+                },
+                {
+                    "name": "contracts",
+                    "type": "fact_contracts",
+                    "relationship": "rel_18373521",
+                    "properties": {
+                        "displayName": "Danh sách Contracts",
+                        "description": "Quan hệ danh sách trỏ tới bảng fact_contracts"
+                    }
+                }
+            ],
+            "properties": {
+                "displayName": "Dim customers",
+                "description": ""
+            },
+            "primaryKey": "customer_id"
+        },
+        {
+            "name": "fact_contracts",
+            "tableReference": {
+                "catalog": "churn_analysis",
+                "schema": "churn_data",
+                "table": "fact_contracts"
+            },
+            "cached": false,
+            "refreshTime": "30m",
+            "rowLevelAccessControls": [],
+            "columns": [
+                {
+                    "name": "customer_id",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Customer id",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "tenure",
+                    "type": "INTEGER",
+                    "properties": {
+                        "displayName": "Tenure",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "contract",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Contract",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "paperless_billing",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Paperless billing",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "payment_method",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Payment method",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "monthly_charges",
+                    "type": "DOUBLE",
+                    "properties": {
+                        "displayName": "Monthly charges",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "total_charges",
+                    "type": "DOUBLE",
+                    "properties": {
+                        "displayName": "Total charges",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "churn",
+                    "type": "VARCHAR",
+                    "properties": {
+                        "displayName": "Churn",
+                        "description": ""
+                    }
+                },
+                {
+                    "name": "customer",
+                    "type": "dim_customers",
+                    "relationship": "rel_18373521",
+                    "properties": {
+                        "displayName": "Thông tin Customer",
+                        "description": "Quan hệ trỏ tới bảng dim_customers"
+                    }
+                }
+            ],
+            "properties": {
+                "displayName": "Fact contracts",
+                "description": ""
+            }
+        }
+    ],
+    "relationships": [
+        {
+            "name": "rel_001f3a9d",
+            "models": [
+                "dim_services",
+                "dim_customers"
+            ],
+            "joinType": "MANY_TO_ONE",
+            "condition": "dim_services.customer_id = dim_customers.customer_id",
+            "properties": {}
+        },
+        {
+            "name": "rel_18373521",
+            "models": [
+                "fact_contracts",
+                "dim_customers"
+            ],
+            "joinType": "MANY_TO_ONE",
+            "condition": "fact_contracts.customer_id = dim_customers.customer_id",
+            "properties": {}
+        }
+    ],
+    "metrics": [],
+    "views": [],
+    "enumDefinitions": []
+}

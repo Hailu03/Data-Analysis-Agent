@@ -162,12 +162,34 @@ class CalculationItemUpdate(BaseModel):
     expression: str | None = None
 
 
+class ViewRead(BaseModel):
+    id: str
+    datasource_id: str
+    name: str
+    query: str
+    description: str
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+class ViewCreate(BaseModel):
+    datasource_id: str
+    name: str
+    query: str
+    description: str = ""
+
+class ViewUpdate(BaseModel):
+    name: str | None = None
+    query: str | None = None
+    description: str | None = None
+
+
 class SchemaResponse(BaseModel):
     datasource_id: str
     tables: list[TableRead]
     relationships: list[RelationshipRead]
     metrics: list[MetricRead] = []
     calculation_groups: list[CalculationGroupRead] = []
+    views: list[ViewRead] = []
 
 
 class TableUpdate(BaseModel):
@@ -177,7 +199,8 @@ class TableUpdate(BaseModel):
 
 
 class ColumnUpdate(BaseModel):
-    description: str
+    description: str | None = None
+    is_primary_key: bool | None = None
 
 
 class RelationshipUpdate(BaseModel):

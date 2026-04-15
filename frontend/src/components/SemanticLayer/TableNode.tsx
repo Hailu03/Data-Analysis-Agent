@@ -8,7 +8,7 @@ import type { TableRead, ColumnRead } from '../../types/semantic';
 export interface TableNodeData {
     table: TableRead;
     onUpdateDescription: (tableId: string, description: string) => void;
-    onUpdateColumnDescription: (columnId: string, description: string) => void;
+    onUpdateColumnDescription: (columnId: string, description: string, isPk?: boolean) => void;
     onPreview?: (tableId: string, tableName: string) => void;
 }
 
@@ -26,7 +26,7 @@ function ColumnRow({
 }: {
     col: ColumnRead;
     tableId: string;
-    onUpdateColumnDescription: (colId: string, desc: string) => void;
+    onUpdateColumnDescription: (colId: string, desc: string, isPk?: boolean) => void;
 }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(col.description);
@@ -39,6 +39,11 @@ function ColumnRow({
         }
     };
 
+    const togglePk = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onUpdateColumnDescription(col.id, col.description, !col.is_primary_key);
+    };
+
     return (
         <div className={`${styles.colRow} ${col.is_primary_key ? styles.pkRow : ''}`}>
             {/* Source handle (left) for dragging relationships */}
@@ -49,7 +54,11 @@ function ColumnRow({
                 className={styles.handle}
             />
 
-            <span className={styles.colIcon}>
+            <span 
+                className={styles.colIcon} 
+                onClick={togglePk}
+                title={col.is_primary_key ? "Bỏ đánh dấu Khóa chính" : "Đánh dấu làm Khóa chính"}
+            >
                 {col.is_primary_key ? <Key size={11} className={styles.pkIcon} /> : typeIcon(col.data_type)}
             </span>
 

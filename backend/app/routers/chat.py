@@ -66,6 +66,7 @@ async def _persist_turn(
         content=result.get("final_answer", ""),
         reasoning_content=result.get("reasoning_content"),
         generated_sql=result.get("generated_sql", ""),
+        native_sql=result.get("native_sql", ""),
         sql_results=result.get("sql_results", []),
         chart_config=result.get("chart_config"),
     ))
@@ -89,6 +90,7 @@ async def chat_with_data(
             final_answer=result.get("final_answer", ""),
             reasoning_content=result.get("reasoning_content", ""),
             generated_sql=result.get("generated_sql", ""),
+            native_sql=result.get("native_sql", ""),
             chart_config=result.get("chart_config"),
             sql_results=result.get("sql_results", [])
         )
@@ -183,6 +185,7 @@ async def chat_with_data_stream(
                 "final_answer": final_result.get("final_answer", ""),
                 "reasoning_content": final_result.get("reasoning_content", ""),
                 "generated_sql": final_result.get("generated_sql", ""),
+                "native_sql": final_result.get("native_sql", ""),
                 "sql_results": final_result.get("sql_results", []),
                 "chart_config": final_result.get("chart_config"),
             })

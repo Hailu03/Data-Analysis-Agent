@@ -28,8 +28,10 @@ class AgentState(TypedDict):
     
     # SQL Gen & Exec
     generated_sql: str
+    native_sql: Optional[str]
     sql_error: Optional[str]
     sql_retries: int
+
     sql_results: Annotated[List[dict], limit_sql_results]
     
     # Output

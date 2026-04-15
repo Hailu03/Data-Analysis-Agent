@@ -7,8 +7,8 @@ from psycopg_pool import AsyncConnectionPool
 from langchain_core.globals import set_llm_cache
 from langchain_community.cache import RedisCache
 from app.core.redis import redis_raw_client
-
 from app.agent.state import AgentState
+
 from app.agent.nodes import (
     retrieve_schema, 
     generate_sql, 
@@ -16,7 +16,8 @@ from app.agent.nodes import (
     analyze_and_visualize, 
     classify_intent, 
     handle_general, 
-    identify_tables
+    identify_tables,
+    validate_semantic_sql
 )
 from app.core.config import settings
 
@@ -64,6 +65,7 @@ builder.add_node("handle_general", handle_general)
 builder.add_node("identify_tables", identify_tables)
 builder.add_node("retrieve_schema", retrieve_schema)
 builder.add_node("generate_sql", generate_sql)
+builder.add_node("validate_semantic_sql", validate_semantic_sql)
 builder.add_node("execute_sql", execute_sql)
 builder.add_node("analyze_and_visualize", analyze_and_visualize)
 
@@ -82,16 +84,24 @@ builder.add_conditional_edges(
 builder.add_edge("handle_general", END)
 builder.add_edge("identify_tables", "retrieve_schema")
 builder.add_edge("retrieve_schema", "generate_sql")
-builder.add_edge("generate_sql", "execute_sql")
+builder.add_edge("generate_sql", "validate_semantic_sql")
+
+def route_after_validation(state: AgentState) -> Literal["generate_sql", "execute_sql"]:
+    if state.get("sql_error"):
+        retries = state.get("sql_retries", 0)
+        if retries < 3:
+            return "generate_sql"
+    return "execute_sql"
 
 builder.add_conditional_edges(
-    "execute_sql",
-    route_after_sql,
+    "validate_semantic_sql",
+    route_after_validation,
     {
         "generate_sql": "generate_sql",
-        "analyze_and_visualize": "analyze_and_visualize"
+        "execute_sql": "execute_sql"
     }
 )
+builder.add_edge("execute_sql", "analyze_and_visualize")
 
 builder.add_edge("analyze_and_visualize", END)
 
@@ -101,7 +111,8 @@ STEP_MAPPING = {
     "handle_general": "Đang tạo câu trả lời...",
     "identify_tables": "Đang xác định bảng liên quan...",
     "retrieve_schema": "Đang nạp schema phù hợp...",
-    "generate_sql": "Đang tạo câu SQL...",
+    "generate_sql": "Đang tạo câu Semantic SQL...",
+    "validate_semantic_sql": "Đang biên dịch SQL...",
     "execute_sql": "Đang thực thi truy vấn...",
     "analyze_and_visualize": "Đang phân tích kết quả..."
 }
@@ -151,14 +162,14 @@ async def run_agent_stream(
     # Mapping for friendly node names
     NODE_NAMES = {
         "classify_intent": "Phân tích ý định",
-        "identify_tables": "Xác định bảng dữ liệu",
-        "generate_sql": "Tạo câu lệnh SQL",
+        "identify_tables": "Xác định bảng dữu liệu",
+        "generate_sql": "Tạo Semantic SQL",
+        "validate_semantic_sql": "Biên dịch sang Native SQL",
         "analyze_and_visualize": "Phân tích kết quả",
         "handle_general": "Xử lý câu hỏi"
     }
 
     async for event in agent_graph.astream_events(initial_state, config=config, version="v2"):
-        logger.info(f"Event: {event}")
         event_type = event["event"]
         name = event["name"]
         metadata = event.get("metadata", {})
@@ -167,6 +178,25 @@ async def run_agent_stream(
         if event_type == "on_chain_start":
             if name in STEP_MAPPING:
                 yield {"type": "status", "step": name, "message": STEP_MAPPING[name]}
+                
+                # Emit a header for every major node to keep the thinking UI active and structured
+                if name in NODE_NAMES and name != last_node:
+                    header = f"\n\n## {NODE_NAMES[name]}\n"
+                    # Add a small descriptive thought for non-LLM nodes to show progress
+                    status_thought = ""
+                    if name == "identify_tables":
+                        status_thought = "*(Đang phân tích schema để tìm các bảng liên quan...)*\n"
+                    elif name == "retrieve_schema":
+                        status_thought = "*(Đang trích xuất metadata và quan hệ giữa các bảng...)*\n"
+                    elif name == "validate_semantic_sql":
+                        status_thought = "*(Đang yêu cầu Wren Engine V3 biên dịch SQL...)*\n"
+                    elif name == "execute_sql":
+                        status_thought = "*(Đang thực thi câu lệnh SQL trên database...)*\n"
+                    
+                    full_header = header + status_thought
+                    accumulated_thoughts.append(full_header)
+                    yield {"type": "thought", "content": full_header}
+                    last_node = name
         
         elif event_type == "on_chat_model_stream":
             # Stream from any chat model event to ensure we catch both thoughts and tokens
@@ -174,10 +204,12 @@ async def run_agent_stream(
             if chunk:
                 # 1. Detect node change immediately for any model activity
                 if current_node and current_node != last_node and current_node in NODE_NAMES:
-                    # Clear node change header for reasoning
-                    header = f"\n\n**{NODE_NAMES[current_node]}**\n"
-                    accumulated_thoughts.append(header)
-                    yield {"type": "thought", "content": header}
+                    # Header is now handled in on_chain_start, but we keep this as a safety fallback
+                    # to ensure LLM stream always has a header if for some reason chain_start missed it.
+                    if not any(f"## {NODE_NAMES[current_node]}" in t for t in accumulated_thoughts[-3:]):
+                        header = f"\n\n## {NODE_NAMES[current_node]}\n"
+                        accumulated_thoughts.append(header)
+                        yield {"type": "thought", "content": header}
                     last_node = current_node
 
                 # 2. Lấy nội dung "suy nghĩ" (Reasoning)
@@ -194,6 +226,8 @@ async def run_agent_stream(
                         reasoning = chunk.get("response_metadata", {}).get("reasoning_content", "")
 
                 if reasoning:
+                    # Keep natural spacing but prevent extreme gaps
+                    reasoning = reasoning.replace("\n\n\n", "\n\n")
                     accumulated_thoughts.append(reasoning)
                     yield {"type": "thought", "content": reasoning}
 
@@ -215,7 +249,8 @@ async def run_agent_stream(
         elif event_type == "on_chain_end":
             if name in (
                 "classify_intent", "identify_tables", "retrieve_schema", 
-                "generate_sql", "execute_sql", "analyze_and_visualize", "handle_general"
+                "generate_sql", "validate_semantic_sql", "execute_sql", 
+                "analyze_and_visualize", "handle_general"
             ):
                 output = event["data"].get("output")
                 if output and isinstance(output, dict):
@@ -227,6 +262,7 @@ async def run_agent_stream(
                     "final_answer": current_state.get("final_answer", ""),
                     "reasoning_content": "".join(accumulated_thoughts),
                     "generated_sql": current_state.get("generated_sql", ""),
+                    "native_sql": current_state.get("native_sql", ""),
                     "sql_results": current_state.get("sql_results", []),
                     "chart_config": current_state.get("chart_config")
                 }
@@ -253,6 +289,7 @@ async def run_agent(
     return {
         "final_answer": final_state.get("final_answer"),
         "generated_sql": final_state.get("generated_sql"),
+        "native_sql": final_state.get("native_sql"),
         "sql_results": final_state.get("sql_results", []),
         "chart_config": final_state.get("chart_config"),
     }

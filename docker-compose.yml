@@ -83,6 +83,47 @@ services:
     ports:
       - "80:80"
 
+  # ── Wren Engine (Semantic Layer) ───────────────────────────────────────────
+  wren-bootstrap:
+    image: ghcr.io/canner/wren-bootstrap:latest
+    container_name: dataagent_wren_bootstrap
+    volumes:
+      - wren_etc:/app/etc
+    environment:
+      - DATA_PATH=/app/etc
+    command: /bin/sh /app/init.sh
+
+  wren-engine:
+    image: ghcr.io/canner/wren-engine:latest
+    container_name: dataagent_wren
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - WREN_ENGINE_PORT=8080
+      - WREN_DATASOURCE_TYPE=POSTGRES
+      - POSTGRES_JDBC_URL=jdbc:postgresql://db:5432/${POSTGRES_DB:-dataagent}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - wren_etc:/usr/src/app/etc
+    depends_on:
+      wren-bootstrap:
+        condition: service_completed_successfully
+
+  ibis-server:
+    image: ghcr.io/canner/wren-engine-ibis:0.22.0
+    container_name: dataagent_ibis
+    restart: unless-stopped
+    ports:
+      - "8082:8000"
+    environment:
+      - WREN_ENGINE_ENDPOINT=http://wren-engine:8080
+      - OTLP_ENABLED=false
+    depends_on:
+      - wren-engine
+
 volumes:
   postgres_data:
   redis_data:
+  wren_etc:

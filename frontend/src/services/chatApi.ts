@@ -18,6 +18,7 @@ export interface ChatResponse {
     final_answer: string;
     reasoning_content?: string;
     generated_sql: string;
+    native_sql?: string;
     chart_config: ChartConfig | null;
     sql_results: Record<string, any>[];
 }
@@ -42,6 +43,7 @@ export interface ChatMessageRead {
     content: string;
     reasoning_content?: string;
     generated_sql?: string;
+    native_sql?: string;
     sql_results?: Record<string, any>[];
     chart_config?: ChartConfig;
     created_at: string;

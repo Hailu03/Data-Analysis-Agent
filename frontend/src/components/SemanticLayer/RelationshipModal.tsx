@@ -13,11 +13,12 @@ interface RelationshipModalProps {
 }
 
 const RELATION_TYPES = [
-    'Many-to-one',
-    'One-to-many',
-    'One-to-one',
-    'Many-to-many'
+    'MANY_TO_ONE',
+    'ONE_TO_MANY',
+    'ONE_TO_ONE',
+    'MANY_TO_MANY'
 ];
+
 
 export default function RelationshipModal({
     relationship,

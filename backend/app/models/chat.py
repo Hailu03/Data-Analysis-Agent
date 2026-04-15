@@ -7,6 +7,7 @@ class ChatMessageBase(BaseModel):
     content: str
     reasoning_content: Optional[str] = None
     generated_sql: Optional[str] = None
+    native_sql: Optional[str] = None
     sql_results: Optional[List[dict]] = None
     chart_config: Optional[dict] = None
 
@@ -46,5 +47,6 @@ class ChatResponse(BaseModel):
     final_answer: str
     reasoning_content: Optional[str] = None
     generated_sql: Optional[str] = None
+    native_sql: Optional[str] = None
     chart_config: Optional[dict] = None
     sql_results: List[dict] = []

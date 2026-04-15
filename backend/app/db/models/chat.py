@@ -26,6 +26,7 @@ class ChatMessage(Base):
     content = Column(Text, nullable=False)
     reasoning_content = Column(Text, nullable=True)
     generated_sql = Column(Text, nullable=True)
+    native_sql = Column(Text, nullable=True)
     sql_results = Column(JSON, nullable=True)
     chart_config = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.datetime.now(datetime.UTC))

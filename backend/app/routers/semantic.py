@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from app.services.wren_compiler import wren_compiler
 
 from app.db.database import get_db
 from app.db.models.semantic import (
@@ -18,8 +19,10 @@ from app.db.models.semantic import (
     SemanticTable,
     SemanticMetric,
     SemanticCalculationGroup,
-    SemanticCalculationItem
+    SemanticCalculationItem,
+    SemanticView
 )
+from app.tasks.semantic import index_table_task
 from app.dependencies.auth import get_current_user
 from app.models.auth import UserRead
 from app.models.connections import (
@@ -41,9 +44,21 @@ from app.models.connections import (
     CalculationItemCreate,
     CalculationItemRead,
     CalculationItemUpdate,
+    ViewRead,
+    ViewCreate,
+    ViewUpdate,
 )
 
 router = APIRouter(prefix="/api/semantic", tags=["semantic"])
+
+async def sync_mdl_background(datasource_id: str, db: AsyncSession):
+    """Helper to compile and deploy MDL in the background."""
+    try:
+        mdl = await wren_compiler.compile_datasource_to_mdl(db, datasource_id)
+        await wren_compiler.deploy_to_wren(mdl)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"MDL Sync failed: {e}")
 
 
 # ── Get full schema ───────────────────────────────────────────────────────────
@@ -82,12 +97,19 @@ async def get_schema(
     )
     groups = groups_result.scalars().all()
 
+    # Fetch views
+    views_result = await db.execute(
+        select(SemanticView).where(SemanticView.datasource_id == datasource_id)
+    )
+    views = views_result.scalars().all()
+
     return SchemaResponse(
         datasource_id=datasource_id,
         tables=[TableRead.model_validate(t) for t in tables],
         relationships=[RelationshipRead.model_validate(r) for r in relationships],
         metrics=[MetricRead.model_validate(m) for m in metrics],
         calculation_groups=[CalculationGroupRead.model_validate(g) for g in groups],
+        views=[ViewRead.model_validate(v) for v in views],
     )
 
 
@@ -119,9 +141,11 @@ async def update_table(
     await db.commit()
     await db.refresh(tbl)
     
-    from app.tasks.semantic import index_table_task
     if body.description is not None:
         index_table_task.delay(tbl.datasource_id, tbl.id)
+    
+    # Sync MDL to Wren
+    background_tasks.add_task(sync_mdl_background, tbl.datasource_id, db)
 
     return TableRead.model_validate(tbl)
 
@@ -131,6 +155,7 @@ async def update_table(
 async def update_column(
     column_id: str,
     body: ColumnUpdate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -139,11 +164,14 @@ async def update_column(
     if not col:
         raise HTTPException(status_code=404, detail="Column not found")
 
-    col.description = body.description
+    if body.description is not None:
+        col.description = body.description
+    if body.is_primary_key is not None:
+        col.is_primary_key = body.is_primary_key
+
     await db.commit()
     await db.refresh(col)
 
-    from app.tasks.semantic import index_table_task
     # We need to fetch table to get datasource_id
     stmt = select(SemanticTable.datasource_id).where(SemanticTable.id == col.table_id)
     res = await db.execute(stmt)
@@ -151,6 +179,7 @@ async def update_column(
     
     if ds_id:
         index_table_task.delay(ds_id, col.table_id)
+        background_tasks.add_task(sync_mdl_background, ds_id, db)
 
     return ColumnRead.model_validate(col)
 
@@ -159,9 +188,10 @@ async def update_column(
 @router.post("/relationships", response_model=RelationshipRead, status_code=status.HTTP_201_CREATED)
 async def create_relationship(
     body: RelationshipCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
-):
+) -> RelationshipRead:
     rel = SemanticRelationship(
         from_table_id=body.from_table_id,
         from_column=body.from_column,
@@ -180,6 +210,7 @@ async def create_relationship(
     ds_id = res.scalar_one_or_none()
     if ds_id:
         index_table_task.delay(ds_id, body.from_table_id)
+        background_tasks.add_task(sync_mdl_background, ds_id, db)
 
     return RelationshipRead.model_validate(rel)
 
@@ -189,6 +220,7 @@ async def create_relationship(
 async def update_relationship(
     rel_id: str,
     body: RelationshipUpdate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -212,6 +244,7 @@ async def update_relationship(
     ds_id = res.scalar_one_or_none()
     if ds_id:
         index_table_task.delay(ds_id, rel.from_table_id)
+        background_tasks.add_task(sync_mdl_background, ds_id, db)
 
     return RelationshipRead.model_validate(rel)
 
@@ -220,6 +253,7 @@ async def update_relationship(
 @router.delete("/relationships/{rel_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_relationship(
     rel_id: str,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -237,6 +271,7 @@ async def delete_relationship(
     ds_id = res.scalar_one_or_none()
     if ds_id:
         index_table_task.delay(ds_id, from_table_id)
+        background_tasks.add_task(sync_mdl_background, ds_id, db)
 
 
 # ── Table Data Preview ────────────────────────────────────────────────────────
@@ -314,6 +349,7 @@ async def preview_table_data(
 @router.post("/metrics", response_model=MetricRead, status_code=status.HTTP_201_CREATED)
 async def create_metric(
     body: MetricCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -328,6 +364,7 @@ async def create_metric(
     db.add(metric)
     await db.commit()
     await db.refresh(metric)
+    background_tasks.add_task(sync_mdl_background, body.datasource_id, db)
     return MetricRead.model_validate(metric)
 
 
@@ -335,6 +372,7 @@ async def create_metric(
 async def update_metric(
     metric_id: str,
     body: MetricUpdate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -354,12 +392,14 @@ async def update_metric(
 
     await db.commit()
     await db.refresh(metric)
+    background_tasks.add_task(sync_mdl_background, metric.datasource_id, db)
     return MetricRead.model_validate(metric)
 
 
 @router.delete("/metrics/{metric_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_metric(
     metric_id: str,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -367,14 +407,17 @@ async def delete_metric(
     metric = result.scalar_one_or_none()
     if not metric:
         raise HTTPException(status_code=404, detail="Metric not found")
+    ds_id = metric.datasource_id
     await db.delete(metric)
     await db.commit()
+    background_tasks.add_task(sync_mdl_background, ds_id, db)
 
 
 # ── Calculation Groups CRUD ───────────────────────────────────────────────────
 @router.post("/calculation-groups", response_model=CalculationGroupRead, status_code=status.HTTP_201_CREATED)
 async def create_calculation_group(
     body: CalculationGroupCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -386,6 +429,7 @@ async def create_calculation_group(
     db.add(group)
     await db.commit()
     await db.refresh(group)
+    background_tasks.add_task(sync_mdl_background, body.datasource_id, db)
     return CalculationGroupRead.model_validate(group)
 
 
@@ -393,6 +437,7 @@ async def create_calculation_group(
 async def update_calculation_group(
     group_id: str,
     body: CalculationGroupUpdate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -421,6 +466,7 @@ async def update_calculation_group(
     final_res = await db.execute(final_stmt)
     group = final_res.scalar_one_or_none()
 
+    background_tasks.add_task(sync_mdl_background, group.datasource_id, db)
     return CalculationGroupRead.model_validate(group)
 
 
@@ -428,6 +474,7 @@ async def update_calculation_group(
 async def add_calculation_item(
     group_id: str,
     body: CalculationItemCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -445,12 +492,20 @@ async def add_calculation_item(
     db.add(item)
     await db.commit()
     await db.refresh(item)
+    
+    # We need datasource_id from group
+    res_g = await db.execute(select(SemanticCalculationGroup.datasource_id).where(SemanticCalculationGroup.id == group_id))
+    ds_id = res_g.scalar_one_or_none()
+    if ds_id:
+        background_tasks.add_task(sync_mdl_background, ds_id, db)
+
     return CalculationItemRead.model_validate(item)
 
 
 @router.delete("/calculation-groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_calculation_group(
     group_id: str,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
@@ -458,20 +513,88 @@ async def delete_calculation_group(
     group = result.scalar_one_or_none()
     if not group:
         raise HTTPException(status_code=404, detail="Group not found")
+    ds_id = group.datasource_id
     await db.delete(group)
     await db.commit()
+    background_tasks.add_task(sync_mdl_background, ds_id, db)
 
 
 @router.delete("/calculation-items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_calculation_item(
     item_id: str,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: UserRead = Depends(get_current_user),
 ):
-    result = await db.execute(select(SemanticCalculationItem).where(SemanticCalculationItem.id == item_id))
+    result = await db.execute(
+        select(SemanticCalculationItem)
+        .where(SemanticCalculationItem.id == item_id)
+        .options(selectinload(SemanticCalculationItem.group))
+    )
     item = result.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
+    
+    ds_id = item.group.datasource_id
     await db.delete(item)
     await db.commit()
+    background_tasks.add_task(sync_mdl_background, ds_id, db)
+
+
+# ── Views ─────────────────────────────────────────────────────────────
+@router.post("/views", response_model=ViewRead, status_code=status.HTTP_201_CREATED)
+async def create_view(
+    body: ViewCreate,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    pv = SemanticView(**body.model_dump())
+    db.add(pv)
+    await db.commit()
+    await db.refresh(pv)
+    
+    background_tasks.add_task(sync_mdl_background, pv.datasource_id, db)
+    return pv
+
+@router.put("/views/{view_id}", response_model=ViewRead)
+async def update_view(
+    view_id: str,
+    body: ViewUpdate,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(select(SemanticView).where(SemanticView.id == view_id))
+    pv = result.scalar_one_or_none()
+    if not pv:
+        raise HTTPException(status_code=404, detail="View not found")
+
+    update_data = body.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(pv, key, value)
+
+    await db.commit()
+    await db.refresh(pv)
+    
+    background_tasks.add_task(sync_mdl_background, pv.datasource_id, db)
+    return pv
+
+@router.delete("/views/{view_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_view(
+    view_id: str,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    _: UserRead = Depends(get_current_user),
+):
+    result = await db.execute(select(SemanticView).where(SemanticView.id == view_id))
+    pv = result.scalar_one_or_none()
+    if not pv:
+        raise HTTPException(status_code=404, detail="View not found")
+
+    datasource_id = pv.datasource_id
+    await db.delete(pv)
+    await db.commit()
+    
+    background_tasks.add_task(sync_mdl_background, datasource_id, db)
 

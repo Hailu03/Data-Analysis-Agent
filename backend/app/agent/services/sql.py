@@ -15,19 +15,15 @@ class SQLService:
     async def generate_sql(self, question: str, schema_context: str, engine_type: str = "DuckDB", sql_error: str = None, instructions: str = None, sql_samples: list[dict] = None) -> str:
         if engine_type.lower() == "powerbi":
             dialect = "DAX"
-        elif engine_type.lower() == "bigquery":
-            dialect = "GoogleSQL"
-        elif engine_type.lower() == "snowflake":
-            dialect = "Snowflake SQL"
-        elif engine_type.lower() == "workspace":
-            dialect = "DuckDB"
         else:
-            dialect = engine_type
+            dialect = "Semantic SQL"
         
         prompt = f"""
-        You are an expert {dialect} developer. 
-        You are given a database schema context and a user question.
+        You are an expert data analyst and {dialect} developer. 
+        You are given a semantic database schema context containing Models, Views, and Metrics, along with a user question.
         Your task is to write a purely valid {dialect} query to answer the question.
+        
+        THINK STEP BY STEP before providing the final query. Analyze the schema, relationships, and naming conventions carefully to answer the business logic.
         """
 
         if instructions:
@@ -46,17 +42,17 @@ class SQLService:
             - Ensure table and column names are correctly escaped with single quotes for tables and brackets for columns, e.g., 'Table'[Column].
             - If the user asks for a simple list, `EVALUATE 'TableName'` is enough.
             """
-        elif dialect.lower() == "duckdb":
-            prompt += """
-            IMPORTANT for DuckDB:
-            - All local files (CSV, Excel) are ALREADY registered as views in the database.
-            - DO NOT use `read_csv_auto()`, `read_parquet()`, or specify file paths (e.g., 'data/file.csv') in your SQL.
-            - Use only the provided Table Name directly.
-            - Prefix with `public.` if it appears in the schema context.
-            """
         else:
             prompt += """
-            IMPORTANT for SQL: Always gracefully handle NULL values. When sorting explicitly to find Top/Bottom records, either use `IS NOT NULL` filters or `NULLS LAST` to prevent NULLs from appearing at the top of the results.
+            IMPORTANT for Semantic SQL:
+            - Write clean, standard ANSI SQL that focuses entirely on the BUSINESS LOGIC defined in the Schema Context.
+            - You are querying a Semantic Layer directly. Use the exact Model names, View names, and Metrics listed.
+            - [ENTITY FILTERING] When the user asks for a specific entity (e.g., a person's name, a product, a store), look for Sample Values in the column Descriptions.
+            - Always use case-insensitive comparison for names/titles: use `ILIKE` (if supported) or `LOWER(column) = LOWER('value')`.
+            - You can select or filter on predefined Metrics directly as if they are columns.
+            - DO NOT over-complicate JOINs if relationships are inherently semantic. 
+            - Keep the SQL straightforward and simple for Wren Engine to parse, validate, and rewrite into the target underlying Native DB dialect.
+            - Always gracefully handle NULL values if sorting explicitly (e.g. use `NULLS LAST`).
             """
 
         prompt += f"""

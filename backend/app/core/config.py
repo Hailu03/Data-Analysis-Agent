@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     openai_api_key: str = ""
     llm_model_name: str = "gemini/gemini-3.1-flash-lite-preview"
+    
+    # Wren Engine
+    wren_engine_url: str = "http://ibis-server:8000"
 
     @property
     def origins_list(self) -> list[str]:

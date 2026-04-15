@@ -1,7 +1,8 @@
 import type { 
     SchemaResponse, TableUpdate, ColumnUpdate, RelationshipCreate, RelationshipRead, RelationshipUpdate,
     MetricRead, MetricCreate, MetricUpdate,
-    CalculationGroupRead, CalculationGroupCreate, CalculationItemRead, CalculationItemCreate
+    CalculationGroupRead, CalculationGroupCreate, CalculationItemRead, CalculationItemCreate,
+    ViewRead, ViewCreate, ViewUpdate
 } from '../types/semantic';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
@@ -70,6 +71,12 @@ export const connectionApi = {
     introspectSchema(id: string, token: string): Promise<SchemaResponse> {
         return request<SchemaResponse>(`/api/connections/${id}/introspect`, { method: 'POST' }, token);
     },
+    addSqlSample(dsId: string, question: string, sql: string, token: string): Promise<DataSourceRead> {
+        return request<DataSourceRead>(`/api/connections/${dsId}/sql-samples`, { 
+            method: 'POST', 
+            body: JSON.stringify({ question, sql }) 
+        }, token);
+    },
 };
 
 export const semanticApi = {
@@ -79,8 +86,14 @@ export const semanticApi = {
     updateTable(tableId: string, body: TableUpdate, token: string): Promise<void> {
         return request<void>(`/api/semantic/tables/${tableId}`, { method: 'PUT', body: JSON.stringify(body) }, token);
     },
-    updateColumn(columnId: string, description: string, token: string): Promise<void> {
-        return request<void>(`/api/semantic/columns/${columnId}`, { method: 'PUT', body: JSON.stringify({ description } satisfies ColumnUpdate) }, token);
+    updateColumn(columnId: string, description: string | undefined, isPk: boolean | undefined, token: string): Promise<void> {
+        return request<void>(`/api/semantic/columns/${columnId}`, { 
+            method: 'PUT', 
+            body: JSON.stringify({ 
+                description, 
+                is_primary_key: isPk 
+            } satisfies ColumnUpdate) 
+        }, token);
     },
     createRelationship(body: RelationshipCreate, token: string): Promise<RelationshipRead> {
         return request<RelationshipRead>('/api/semantic/relationships', { method: 'POST', body: JSON.stringify(body) }, token);
@@ -120,8 +133,17 @@ export const semanticApi = {
         return request<CalculationItemRead>(`/api/semantic/calculation-groups/${groupId}/items`, { method: 'POST', body: JSON.stringify(body) }, token);
     },
     deleteCalculationItem(id: string, token: string): Promise<void> {
-        return request<void>(`/api/semantic/calculation-items/${id}`, { method: 'DELETE' }, token);
+        return request<void>(`/api/semantic/calculation-items/${id}`, { method: 'DELETE' }, token);    },
+
+    // Views
+    createView(data: ViewCreate, token: string): Promise<ViewRead> {
+        return request<ViewRead>('/api/semantic/views', { method: 'POST', body: JSON.stringify(data) }, token);
     },
+    updateView(id: string, data: ViewUpdate, token: string): Promise<ViewRead> {
+        return request<ViewRead>(`/api/semantic/views/${id}`, { method: 'PUT', body: JSON.stringify(data) }, token);
+    },
+    deleteView(id: string, token: string): Promise<void> {
+        return request<void>(`/api/semantic/views/${id}`, { method: 'DELETE' }, token);    },
 };
 
 export const workspaceApi = {

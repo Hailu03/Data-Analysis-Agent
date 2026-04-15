@@ -12,10 +12,12 @@ import {
     Target,
     BarChart3,
     Sigma,
-    Layers
+    Layers,
+    Edit2,
+    Trash2
 } from 'lucide-react';
 import styles from './SemanticSidebar.module.css';
-import type { SchemaResponse } from '../../types/semantic';
+import type { SchemaResponse, ViewRead } from '../../types/semantic';
 
 interface SemanticSidebarProps {
     schema: SchemaResponse | null;
@@ -26,6 +28,10 @@ interface SemanticSidebarProps {
     onDeleteMetric: (id: string) => void;
     onAddCalcGroup: () => void;
     onAddCalcItem: (groupId: string) => void;
+    onAddView: () => void;
+    onEditView: (view: ViewRead) => void;
+    onDeleteView: (id: string) => void;
+    connectionEngine?: string;
 }
 
 const ColumnIcon = ({ type }: { type: string }) => {
@@ -45,8 +51,13 @@ export default function SemanticSidebar({
     isOpen,
     onAddMetric,
     onEditMetric,
+    onDeleteMetric,
     onAddCalcGroup,
-    onAddCalcItem
+    onAddCalcItem,
+    onAddView,
+    onEditView,
+    onDeleteView,
+    connectionEngine
 }: SemanticSidebarProps) {
     const [search, setSearch] = useState('');
     const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
@@ -180,6 +191,52 @@ export default function SemanticSidebar({
                     })}
                 </div>
 
+                {/* Views Section */}
+                <div className={styles.section}>
+                    <div className={styles.sectionTitle}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <Layers size={14} />
+                            <span>Views</span>
+                        </div>
+                        <span className={styles.count}>{schema?.views?.length || 0}</span>
+                    </div>
+
+                    {!schema?.views?.length ? (
+                        <div className={styles.noResults}>No views defined</div>
+                    ) : (
+                        <div className={styles.metricsList}>
+                            {schema.views.map((view) => (
+                                <div key={view.id} className={styles.metricItem}>
+                                    <div className={styles.metricContent}>
+                                        <div className={styles.metricHeader}>
+                                            <span className={styles.metricName}>{view.name}</span>
+                                            <div className={styles.metricActions}>
+                                                <button 
+                                                    className={styles.actionBtn} 
+                                                    title="Edit"
+                                                    onClick={() => onEditView(view)}
+                                                >
+                                                    <Edit2 size={12} />
+                                                </button>
+                                                <button 
+                                                    className={styles.actionBtn} 
+                                                    title="Delete"
+                                                    onClick={() => onDeleteView(view.id)}
+                                                >
+                                                    <Trash2 size={12} className={styles.deleteIcon} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <button className={styles.addSectionBtn} onClick={onAddView}>
+                        + Add View
+                    </button>
+                </div>
+
                 {/* Metrics Section */}
                 <div className={styles.section}>
                     <div className={styles.sectionTitle}>
@@ -214,43 +271,45 @@ export default function SemanticSidebar({
                     </button>
                 </div>
 
-                {/* Calculation Groups Section */}
-                <div className={styles.section}>
-                    <div className={styles.sectionTitle}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Layers size={14} />
-                            <span>Calc Groups</span>
+                {/* Calculation Groups Section - ONLY FOR POWER BI */}
+                {connectionEngine === 'powerbi' && (
+                    <div className={styles.section}>
+                        <div className={styles.sectionTitle}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <Layers size={14} />
+                                <span>Calc Groups</span>
+                            </div>
+                            <span className={styles.count}>{schema?.calculation_groups.length || 0}</span>
                         </div>
-                        <span className={styles.count}>{schema?.calculation_groups.length || 0}</span>
+
+                        {(!schema?.calculation_groups || schema.calculation_groups.length === 0) && (
+                            <div className={styles.noResults}>No groups defined</div>
+                        )}
+
+                        {schema?.calculation_groups.map(group => (
+                            <div key={group.id} className={styles.groupItem}>
+                                <div className={styles.groupHeader} onClick={() => onAddCalcItem(group.id)} style={{ cursor: 'pointer' }}>
+                                    <span className={styles.groupName}>{group.name}</span>
+                                </div>
+                                <div className={styles.calcItems}>
+                                    {group.items.map(item => (
+                                        <div key={item.id} className={styles.calcItem} title={item.expression}>
+                                            <ArrowRight size={10} />
+                                            <span>{item.name}</span>
+                                        </div>
+                                    ))}
+                                    <button className={styles.addItemBtn} onClick={() => onAddCalcItem(group.id)}>
+                                        + Add Item
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+
+                        <button className={styles.addSectionBtn} onClick={onAddCalcGroup}>
+                            + New Group
+                        </button>
                     </div>
-
-                    {(!schema?.calculation_groups || schema.calculation_groups.length === 0) && (
-                        <div className={styles.noResults}>No groups defined</div>
-                    )}
-
-                    {schema?.calculation_groups.map(group => (
-                        <div key={group.id} className={styles.groupItem}>
-                            <div className={styles.groupHeader} onClick={() => onAddCalcItem(group.id)} style={{ cursor: 'pointer' }}>
-                                <span className={styles.groupName}>{group.name}</span>
-                            </div>
-                            <div className={styles.calcItems}>
-                                {group.items.map(item => (
-                                    <div key={item.id} className={styles.calcItem} title={item.expression}>
-                                        <ArrowRight size={10} />
-                                        <span>{item.name}</span>
-                                    </div>
-                                ))}
-                                <button className={styles.addItemBtn} onClick={() => onAddCalcItem(group.id)}>
-                                    + Add Item
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-
-                    <button className={styles.addSectionBtn} onClick={onAddCalcGroup}>
-                        + New Group
-                    </button>
-                </div>
+                )}
             </div>
         </div>
     );
